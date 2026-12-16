@@ -1,0 +1,15 @@
+# Nexus Music Studio
+
+A local, personal-use song generator powered by ACE Music V1 Flash. Generates real vocals and instrumentation, not synthetic demo tones. The studio is a separate Node.js web interface to your locally installed engine.
+
+## Windows setup (AMD RX 9060 XT)
+1. Install Node.js 22 or newer.
+2. Install ACE Music from https://github.com/ACE-Music/ACE-Music-V1-Flash/releases . Follow the AMD Windows instructions at https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md#amd-gpu-on-windows . The standard automatic GPU setup does not install ROCm on Windows. Prepare the supported Python/ROCm environment, download the models and start the service as documented. Keep the service on 127.0.0.1:23765.
+3. Run `node studio.mjs` in this repository. Open http://127.0.0.1:8787 .
+4. For automatic original lyrics, optionally run Ollama locally with `ollama pull qwen3:8b`. Manual lyrics and instrumentals do not require Ollama.
+
+Start with a 30-second song before generating longer tracks. Free local inference after model installation; no paid API, account or credits. Allow at least 13 GB for model files plus environment and output space. Avoid other GPU-heavy workloads during generation.
+
+The engine is installed separately, not included in this repository. Model weights are governed by the upstream community license; review it before commercial use or redistribution. This is a personal local client, not a hosted music generation service. No assertion of Suno-equivalent audio quality is made. GPU inference has not been tested on the owner's PC.
+
+API reference: https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/API.md
