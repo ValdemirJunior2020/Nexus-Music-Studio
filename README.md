@@ -13,3 +13,11 @@ Song duration is automatic: Nexus omits the duration parameter so ACE Music can 
 The engine is installed separately, not included in this repository. Model weights are governed by the upstream community license; review it before commercial use or redistribution. This is a personal local client, not a hosted music generation service. No assertion of Suno-equivalent audio quality is made. GPU inference has not been tested on the owner's PC.
 
 API reference: https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/API.md
+
+## Commercial platform preparation
+
+The existing server is **local-only**. Do not expose port 8787 or the ACE/Ollama ports through a public tunnel. A separate authenticated public worker, queue, storage root, and download service will be required.
+
+See [Fase 01 — Auditoria e roadmap](docs/FASE-01-AUDITORIA.md) for the verified inventory, limitations, recovery checkpoint, and staged plan.
+
+For the isolated local regression suite, run `node --test tests/local-smoke.test.mjs` with the local studio stopped. The suite uses a temporary library and a deliberately rejecting test endpoint; it does not generate music or load models. It will refuse to start if the studio port is already occupied.
