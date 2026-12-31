@@ -113,7 +113,7 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
     await page.getByRole('link',{name:'Esqueci minha senha'}).click();
     await page.getByRole('heading',{name:'Recuperar senha'}).waitFor();
     await page.getByText('Ativação de contas pendente').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Enviar link'}).isDisabled(),true);
+    assert.equal(await page.getByText('Recuperação por e-mail ainda não está disponível.',{exact:false}).count(),1);
     assert.equal(accountRequests.includes('/library'),false);
     assert.equal(accountRequests.some(p=>p.startsWith('/jobs/')),false);
     page.off('request',observe);

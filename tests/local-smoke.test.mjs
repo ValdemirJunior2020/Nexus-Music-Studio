@@ -116,7 +116,7 @@ test('concurrent submissions admit exactly one job; invalid engine fails safely'
 });
 
 test('accounts default disabled and origin guard applies',async()=>{
-  assert.deepEqual(await (await request('/auth/config')).json(),{enabled:false});
+  assert.deepEqual(await (await request('/auth/config')).json(),{enabled:false,googleEnabled:false});
   assert.equal((await request('/auth/directory',{})).status,503);
   assert.equal((await request('/auth/directory',{}, {Origin:'https://example.invalid'})).status,403);
 });
