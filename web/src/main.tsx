@@ -8,6 +8,7 @@ import {
 import {api, fileUrl, formatTime, isActive, message, stateLabel, type Job, type Health} from './api';
 import './style.css';
 import './pearl.css';
+import {AccountPage,accountView} from './account';
 
 const genres=['Gospel','Worship','Rock','Hard Rock','Rock Alternativo','Heavy Metal','Metal Alternativo','Nu Metal','Metalcore','Metal Progressivo','Metal Atmosférico','Shoegaze','Grunge','Rock Cristão','Pop','Jazz','Blues','Country','Clássica','Cinematográfica','Eletrônica','EDM','Hip-Hop','Trap','R&B','Lo-Fi','Reggae','Sertanejo','Samba','MPB','Bossa Nova','Forró','Infantil','Instrumental'];
 const voices=[['Male vocal','Masculina'],['Female vocal','Feminina'],['Duet','Dueto'],['Choir','Coral'],['Instrumental','Instrumental']];
@@ -113,7 +114,7 @@ function App(){
         <div className="top-status">
           <span className={'connection '+(health?.engine?'online':'offline')}><i/>ACE Music {health?.engine?'conectado':'offline'}</span>
           <span className="local-badge">LOCAL</span>
-          <button className="icon-button" title="Atualizar conexões" onClick={refreshHealth}><RefreshCw size={16}/></button>
+          <button className="icon-button" title="Atualizar conexões" onClick={refreshHealth}><RefreshCw size={16}/></button><div className="studio-account-links"><a href="/entrar">Entrar</a><a href="/cadastro">Criar conta</a></div>
         </div>
       </header>
       <div className="workspace-title">
@@ -253,4 +254,5 @@ function Player({job}:{job:Job|null}){
     {job&&<div className="downloads">{job.formats.map(f=><a key={f} href={fileUrl(job.id,f)} download={job.title+'.'+f}><Download size={15}/> Baixar {f.toUpperCase()}</a>)}</div>}
   </section>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+const initialAccount=accountView();
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{initialAccount?<AccountPage initialView={initialAccount}/>:<App/>}</React.StrictMode>);

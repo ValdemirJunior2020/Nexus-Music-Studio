@@ -5,6 +5,8 @@ import {pipeline} from 'node:stream/promises';
 import {Readable} from 'node:stream';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {loadAccounts} from './auth/accounts.mjs';
+const accounts=await loadAccounts();
 const ACE='http://127.0.0.1:'+(process.env.ACE_PORT||23765);
 const root=path.resolve(process.env.MUSIC_LIBRARY||'Music Library');
 await mkdir(root,{recursive:true});
@@ -24,7 +26,8 @@ http.createServer(async(q,r)=>{try{
 if(!['127.0.0.1:8787','localhost:8787'].includes(q.headers.host))return json(r,403,{error:'Local only'});
 if(q.method==='POST'&&!['http://127.0.0.1:8787','http://localhost:8787'].includes(q.headers.origin))return json(r,403,{error:'Invalid origin'});
 const p=new URL(q.url,'http://localhost').pathname;
-if(q.method==='GET'&&['/','/studio','/studio/','/classico'].includes(p)){r.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return r.end(p==='/classico'?html:(proHtml||html));}
+if(p.startsWith('/auth/'))return await accounts(q,r);
+if(q.method==='GET'&&['/','/studio','/studio/','/classico','/entrar','/cadastro','/conta','/esqueci-senha','/redefinir-senha'].includes(p)){r.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return r.end(p==='/classico'?html:(proHtml||html));}
 if(q.method==='GET'&&p.startsWith('/studio/assets/')){
  const asset=p.match(/^\/studio\/assets\/([a-zA-Z0-9_-]+\.(js|css))$/);
  if(!proHtml||!asset)return json(r,404,{error:'Not found'});

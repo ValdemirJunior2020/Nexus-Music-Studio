@@ -39,7 +39,7 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
       r.end(JSON.stringify(q.url==='/api/info'?{readiness:'fixture'}:{service:'not-acemusic'}));
     });
     await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
-    child=spawn(process.execPath,['studio.mjs'],{cwd:repo,env:{...process.env,MUSIC_LIBRARY:root,ACE_PORT:String(fixture.address().port)},stdio:['ignore','pipe','pipe']});
+    child=spawn(process.execPath,['studio.mjs'],{cwd:repo,env:{...process.env,NEXUS_AUTH_ENABLED:'false',MUSIC_LIBRARY:root,ACE_PORT:String(fixture.address().port)},stdio:['ignore','pipe','pipe']});
     let timer;
     try{await Promise.race([
       new Promise((resolve,reject)=>{child.stdout.on('data',d=>{if(String(d).includes(url))resolve();});child.once('error',reject);child.once('exit',c=>reject(new Error('Studio exited '+c)));}),
@@ -93,6 +93,30 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
     assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await mobile.close();
     assert.deepEqual(errors,[]);
+    // Account preview must not request or display the owner's private library.
+    const accountRequests=[];
+    const observe=req=>accountRequests.push(new URL(req.url()).pathname);
+    page.on('request',observe);
+    await page.getByRole('link',{name:'Criar conta',exact:true}).click();
+    await page.getByRole('heading',{name:'Crie sua conta'}).waitFor();
+    await page.getByText('Ativação de contas pendente').waitFor();
+    assert.equal(await page.getByLabel('Nome completo').isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Continuar com Google'}).isDisabled(),true);
+    assert.equal(await page.getByLabel('E-mail',{exact:true}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Criar conta grátis'}).isDisabled(),true);
+    assert.equal(await page.getByText('Áudio de teste').count(),0);
+    await page.getByRole('link',{name:'Entrar',exact:true}).first().click();
+    await page.getByRole('heading',{name:'Entrar no Nexus'}).waitFor();
+    await page.getByText('Ativação de contas pendente').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Entrar',exact:true}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Continuar com Google'}).isDisabled(),true);
+    await page.getByRole('link',{name:'Esqueci minha senha'}).click();
+    await page.getByRole('heading',{name:'Recuperar senha'}).waitFor();
+    await page.getByText('Ativação de contas pendente').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Enviar link'}).isDisabled(),true);
+    assert.equal(accountRequests.includes('/library'),false);
+    assert.equal(accountRequests.some(p=>p.startsWith('/jobs/')),false);
+    page.off('request',observe);
     await page.goto(url+'/classico');
     await page.getByRole('heading',{name:'Create a song'}).waitFor();
   }finally{
