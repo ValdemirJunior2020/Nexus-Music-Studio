@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, rm, readdir, readFile} from 'node:fs/promises';
+import {mkdtemp, rm, readdir, readFile, mkdir, writeFile, truncate} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -119,4 +119,36 @@ test('accounts default disabled and origin guard applies',async()=>{
   assert.deepEqual(await (await request('/auth/config')).json(),{enabled:false,googleEnabled:false});
   assert.equal((await request('/auth/directory',{})).status,503);
   assert.equal((await request('/auth/directory',{}, {Origin:'https://example.invalid'})).status,403);
+});
+
+
+test('cancelled audio transfer does not terminate the studio',async()=>{
+  const id='00000000-0000-4000-8000-000000000123',title='Stream test';
+  const folder=path.join(root,'test',title,'synthetic');
+  await mkdir(folder,{recursive:true});
+  const audio=path.join(folder,title+'.wav');
+  await writeFile(audio,Buffer.alloc(0));
+  // Sparse zero-filled fixture, large enough that cancelling after the first chunk interrupts pipeline.
+  await truncate(audio,32*1024*1024);
+  await writeFile(path.join(folder,'Song-settings.json'),JSON.stringify({id,title,genre:'test',status:'complete',formats:['wav']}));
+  await (await request('/library')).json();
+  const url=base+'/jobs/'+id+'/wav';
+  await new Promise((resolve,reject)=>{
+    const q=http.get(url,r=>{
+      assert.equal(r.statusCode,200);
+      r.once('data',()=>{r.destroy();resolve();});
+      r.once('error',e=>{if(e.code!=='ECONNRESET')reject(e);});
+    });
+    q.once('error',e=>{if(e.code!=='ECONNRESET')reject(e);});
+  });
+  await wait(250);
+  assert.equal(studio.exitCode,null,'studio process must remain alive');
+  const health=await request('/health');
+  assert.equal(health.status,200);
+  assert.equal((await health.json()).engine.readiness,'test-only');
+  // A later completed transfer still works.
+  await truncate(audio,1024);
+  const response=await request('/jobs/'+id+'/wav');
+  assert.equal(response.status,200);
+  assert.equal((await response.arrayBuffer()).byteLength,1024);
 });
