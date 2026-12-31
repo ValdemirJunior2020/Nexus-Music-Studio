@@ -62,6 +62,18 @@ after(async()=>{
 test('existing local UI loads',async()=>{
   const r=await request('/');assert.equal(r.status,200);assert.match(await r.text(),/NEXUS MUSIC STUDIO/);
 });
+test('classic interface remains accessible and built frontend assets are served',async()=>{
+  const classic=await request('/classico');assert.equal(classic.status,200);
+  assert.match(await classic.text(),/Create a song/);
+  const home=await (await request('/')).text();
+  const assets=[...home.matchAll(/(?:src|href)="(\/studio\/assets\/[^"]+)"/g)].map(m=>m[1]);
+  if(assets.length){
+    assert.match(home,/lang="pt-BR"/);
+    for(const url of assets){const r=await request(url);assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/javascript|text\/css/);}
+  }
+  assert.equal((await request('/studio/assets/nonexistent.js')).status,404);
+  assert.equal((await request('/studio/assets/invalid.json')).status,404);
+});
 test('foreign host is denied',async()=>{
   const status=await new Promise((resolve,reject)=>{const q=http.get(base+'/',{headers:{Host:'example.invalid'}},r=>{r.resume();resolve(r.statusCode);});q.once('error',reject);});assert.equal(status,403);
 });
@@ -77,7 +89,7 @@ test('empty prompt and missing vocals lyrics are rejected without files',async()
   assert.deepEqual(await readdir(root),[]);
 });
 test('concurrent submissions admit exactly one job; invalid engine fails safely',async()=>{
-  const body={title:'Smoke test',genre:'test',language:'en',voice:'Instrumental',prompt:'Admission test only'};
+  const body={title:'Smoke test',genre:'test',language:'en',voice:'Male vocal',prompt:'Admission test only',lyrics:'  Test text only\n\n'};
   const responses=await Promise.all(Array.from({length:12},()=>request('/generate',body)));
   assert.deepEqual(responses.map(r=>r.status).sort((a,b)=>a-b),[202,...Array(11).fill(409)]);
   const job=await responses.find(r=>r.status===202).json();
@@ -98,4 +110,6 @@ test('concurrent submissions admit exactly one job; invalid engine fails safely'
   assert.equal(meta.status,'failed');
   assert.equal(meta.id,job.id);
   assert.deepEqual(meta.formats,[]);
+  assert.equal(meta.options.lyrics,body.lyrics);
+  assert.equal(await readFile(path.join(job.folder,'Lyrics.txt'),'utf8'),body.lyrics);
 });

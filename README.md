@@ -21,3 +21,7 @@ The existing server is **local-only**. Do not expose port 8787 or the ACE/Ollama
 See [Fase 01 — Auditoria e roadmap](docs/FASE-01-AUDITORIA.md) for the verified inventory, limitations, recovery checkpoint, and staged plan.
 
 For the isolated local regression suite, run `node --test tests/local-smoke.test.mjs` with the local studio stopped. The suite uses a temporary library and a deliberately rejecting test endpoint; it does not generate music or load models. It will refuse to start if the studio port is already occupied.
+
+## Novo estúdio React (Fase 02)
+
+Compile a interface profissional em português com `npm ci --prefix web` e `npm run build --prefix web`. O servidor Node existente exibe a interface compilada em http://127.0.0.1:8787; a versão clássica continua disponível em /classico. Sem build, o servidor mantém a interface anterior. Consulte [Fase 02 — Estúdio local](docs/FASE-02-ESTUDIO.md) para configuração, testes e limitações.
