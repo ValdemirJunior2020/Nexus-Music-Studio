@@ -1,15 +1,14 @@
-# Contas Nexus — Google Sheets, sem Supabase
-A aba privada Cadastros (A:L) é a base de contas local. O servidor grava ID, nome, e-mail, verificação, datas, consentimento, método, status, hash scrypt com salt único e ID Google. A senha legível nunca é gravada. O login compara o hash no servidor; sessão local HttpOnly dura 12 horas ou até reiniciar. Google OAuth usa estado, nonce, PKCE e token verificado pelo SDK oficial; uma conta de senha pode vincular Google após entrar com sua senha. Nenhuma senha Google é solicitada. Cadastro por senha funciona sem confirmação de e-mail e é marcado como não verificado; recuperação por e-mail não existe nesta versão. Não há autorização da biblioteca local ou publicação comercial; servidor local apenas.
+# Contas Nexus — Google Apps Script
+O servidor Nexus usa exclusivamente o Web App Apps Script implantado pelo proprietário. A aba Nexus_Users da planilha permanece privada. Os endpoints locais /auth/signup, /auth/login, /auth/session e /auth/logout enviam register/login/validate/logout ao Apps Script via HTTPS; o token remoto fica somente na memória do processo Node e o navegador recebe cookie local HttpOnly de seis horas. A resposta ContentService é obtida por GET no domínio Google autorizado; não são reenviadas credenciais. Sessão expirada, usuário suspenso ou indisponibilidade do script não concede acesso. O cadastro é separado do estúdio privado. Google OAuth, verificação de e-mail e recuperação de senha não existem no script atual e não são simulados.
+
+## Ativação
+Use Node.js 22+ (24 recomendado), instale e compile web com npm.cmd ci --prefix web e npm.cmd run build --prefix web. Configure NEXUS_AUTH_ENABLED=true e NEXUS_APPS_SCRIPT_URL com o URL HTTPS terminado em /exec do Web App (não commit no GitHub). O launcher carrega .env se existir, ou variáveis de ambiente. Encerre apenas a janela do processo Nexus Music Studio e reinicie START-NEXUS-MUSIC.bat. ACE/Ollama, biblioteca e outros programas permanecem separados.
  
-## Ativação sem Supabase
-1. Em um projeto Google Cloud, habilite **Google Sheets API** e **Google Drive API**. Crie uma conta de serviço dedicada sem papéis do projeto (somente para acessar a planilha), crie a credencial JSON e salve fora do repositório. Dê permissão de editor apenas a essa conta de serviço na planilha privada, mantendo acesso geral restrito. Não compartilhe o JSON ou chaves no chat.
-2. Copie .env.example para .env e configure NEXUS_DIRECTORY_SHEET_ID, NEXUS_DIRECTORY_SERVICE_EMAIL e GOOGLE_APPLICATION_CREDENTIALS (caminho absoluto do JSON). Ative NEXUS_AUTH_ENABLED=true. O SDK verifica permissões antes de ler/escrever. Instale os pacotes com npm.cmd ci --prefix auth; reinicie apenas Nexus com START-NEXUS-MUSIC.bat.
-3. Google OAuth opcional: crie um cliente OAuth do tipo Web Application em Google Cloud, adicione redirect URI exato http://127.0.0.1:8787/auth/google/callback e configure os test users/consentimento conforme o modo de teste. Configure NEXUS_GOOGLE_CLIENT_ID e NEXUS_GOOGLE_CLIENT_SECRET no .env privado. Use o estúdio em http://127.0.0.1:8787, não localhost. Não exponha o servidor originalmente local na Internet.
- 
-Serviço de instância única. Não editar/ordenar/inserir linhas na aba simultaneamente ao servidor; máximo 10 mil linhas. A lista de permissões deve conter apenas proprietário e conta de serviço editora. Os estados de sessão e limites de tentativa são voláteis, e a integração requer internet. Esta é uma prévia local; e-mail verificado, recuperação, proteção anti-abuso persistente e armazenamento multiusuário precisam ser resolvidos antes de disponibilização pública. Nenhum serviço pago foi provisionado.
+## Limites
+A versão atual do Code.gs usa hash HMAC com salt e segredo, sem derivação de senha lenta; limites de tentativas e sessões são voláteis no cache Google. Adequado somente para teste local com dados sintéticos, não para lançamento público. Nunca exponha studio.mjs via túnel ou porta pública. Não há recuperação por e-mail, nem acesso público à biblioteca. Não reutilize senhas reais durante o teste. Não há dependência ou assinatura paga adicional.
  
 ## Testes
 node --test auth/tests/accounts.test.mjs
 node --test tests/local-smoke.test.mjs
-npm.cmd run build --prefix web
-Testes com dados e diretório sintéticos, sem escrita real de usuários ou autenticação Google real até fornecer credenciais.
+npm.cmd run test:ui --prefix web
+Testes do contrato em memória; não criam contas na planilha real. Verificação HTTP de status e token inválido pode ser feita sem alterar dados.

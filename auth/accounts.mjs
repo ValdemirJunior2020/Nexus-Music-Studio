@@ -1,113 +1,84 @@
-import {randomBytes,randomUUID,scrypt as scryptCallback,timingSafeEqual,createHash} from 'node:crypto';
-import {promisify} from 'node:util';
-const scrypt=promisify(scryptCallback),opts={N:32768,r:8,p:1,maxmem:64*1024*1024};
-const token=()=>randomBytes(32).toString('base64url');
-const sha=s=>createHash('sha256').update(s).digest('base64url');
-const validPassword=p=>typeof p==='string'&&p.length>=12&&p.length<=128;
-export async function hashPassword(p){if(!validPassword(p))throw Error('Invalid password');const salt=randomBytes(16);const derived=await scrypt(p,salt,32,opts);return 'scrypt-v1$'+salt.toString('hex')+'$'+derived.toString('hex');}
-const dummy='scrypt-v1$'+'0'.repeat(32)+'$'+'0'.repeat(64);
-export async function verifyPassword(p,stored){const ok=typeof stored==='string'&&/^scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(stored);const [,salt,key]=(ok?stored:dummy).split('$');const derived=await scrypt(typeof p==='string'&&p.length<=128?p:'invalid',Buffer.from(salt,'hex'),32,opts);return ok&&timingSafeEqual(derived,Buffer.from(key,'hex'));}
-const emailOf=e=>typeof e==='string'&&e.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())?e.trim().toLowerCase():null;
-const profile=r=>({id:r[0],name:r[1],email:r[2],verified:r[3]===true,method:r[8]});
-const cookie=(name,value,age)=>name+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age;
+import {randomBytes,createHash} from 'node:crypto';
+const sha=value=>createHash('sha256').update(value).digest('base64url');
+const random=()=>randomBytes(32).toString('base64url');
+const cookie=(value,age)=>'nexus_session='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age;
 const cookies=q=>Object.fromEntries((q.headers.cookie||'').split(';').map(s=>s.trim().split('=')).filter(a=>a.length===2));
 const json=(r,status,data,extra={})=>{r.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});r.end(JSON.stringify(data));};
-const redirect=(r,location,extra={})=>{r.writeHead(303,{'Location':location,'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...extra});r.end();};
-const stamp=()=>new Date().toISOString();
-const POLICY='local-v1';
-export function createAccountRouter({directory,oauth}={}){
-  const sessions=new Map(),states=new Map(),limits=new Map();
-  const enabled=Boolean(directory);
-  const prune=()=>{const now=Date.now();for(const m of [sessions,states,limits])for(const [k,v] of m)if(v.exp<=now)m.delete(k);};
-  const issue=(q,row)=>{const old=cookies(q).nexus_session;if(old)sessions.delete(sha(old));if(sessions.size>=256)sessions.delete(sessions.keys().next().value);const t=token();sessions.set(sha(t),{user:profile(row),exp:Date.now()+12*3600000});return cookie('nexus_session',t,43200);};
-  const active=q=>{const t=cookies(q).nexus_session;return t?sessions.get(sha(t)):null;};
-  const limited=q=>{const k=q.socket?.remoteAddress||'local',l=limits.get(k)||{n:0,exp:Date.now()+60000};l.n++;limits.set(k,l);return l.n>12;};
-  return async(q,r)=>{
-    prune();const url=new URL(q.url,'http://localhost'),p=url.pathname;
-    if(q.method==='GET'&&p==='/auth/config')return json(r,200,{enabled,googleEnabled:Boolean(oauth)});
-    if(q.method==='GET'&&p==='/auth/session')return json(r,200,{user:active(q)?.user||null});
-    if(!enabled)return json(r,503,{error:'Ativação de contas pendente'});
-    try{
-      if(q.method==='GET'&&p==='/auth/google/callback'){
-        const t=cookies(q).nexus_oauth,state=t?states.get(sha(t)):null;
-        if(t)states.delete(sha(t));let clear=cookie('nexus_oauth','',0);
-        if(!oauth||!state||url.searchParams.get('state')!==state.state||!url.searchParams.get('code'))return redirect(r,'/entrar?erro=google',{'Set-Cookie':clear});
-        const identity=await oauth.exchange(url.searchParams.get('code'),state);
-        const email=emailOf(identity?.email);
-        if(!email||identity?.email_verified!==true||typeof identity.sub!=='string'||!identity.sub||identity.sub.length>128)return redirect(r,'/entrar?erro=google',{'Set-Cookie':clear});
-        const row=await directory.transact(accounts=>{
-          const existing=accounts.find(a=>a.r[11]===identity.sub),sameEmail=accounts.find(a=>String(a.r[2]).toLowerCase()===email);
-          // No automatic account linking by email. It requires an authenticated password session.
-          const linking=state.linkId&&active(q)?.user.id===state.linkId&&sameEmail?.r[0]===state.linkId&&sameEmail.r[10]&&!sameEmail.r[11];
-          if(sameEmail&&sameEmail!==existing&&!linking)return {value:null};
-          if(existing&&existing.r[9]!=='Concluído')return {value:null};
-          if(!existing&&!state.accepted)return {value:null};
-          const match=existing||(linking?sameEmail:null),now=stamp();
-          const next=match?Array.from({length:12},(_,i)=>match.r[i]??''):[randomUUID(),String(identity.name||'').slice(0,180),email,true,now,now,POLICY,now,'Google','Concluído','',identity.sub];
-          next[2]=email;next[3]=true;next[5]=now;next[11]=identity.sub;next[8]=next[10]?'Google + E-mail':'Google';
-          return {row:next,index:match?.index,value:next};
-        });
-        if(!row)return redirect(r,'/entrar?erro=conta',{'Set-Cookie':clear});
-        return redirect(r,'/conta',{'Set-Cookie':[clear,issue(q,row)]});
-      }
-      if(q.method!=='POST')return json(r,404,{error:'Not found'});
-      if(p==='/auth/logout'){const old=cookies(q).nexus_session;if(old)sessions.delete(sha(old));return json(r,200,{ok:true},{'Set-Cookie':cookie('nexus_session','',0)});}
-      if(limited(q))return json(r,429,{error:'Muitas tentativas. Aguarde um minuto.'});
-      let raw='';for await(const c of q){raw+=c;if(raw.length>4096)return json(r,413,{error:'Dados inválidos'});}
-      let body;try{body=JSON.parse(raw||'{}');}catch{return json(r,400,{error:'Dados inválidos'});}
-      if(!body||typeof body!=='object'||Array.isArray(body))return json(r,400,{error:'Dados inválidos'});
-      if(p==='/auth/google/start'){
-        if(!oauth||body.accepted!==true)return json(r,400,{error:'Aceite o cadastro para continuar.'});
-        if(states.size>=64)return json(r,429,{error:'Tente novamente.'});
-        const t=token(),state={state:token(),nonce:token(),verifier:token(),accepted:true,linkId:active(q)?.user.id,exp:Date.now()+5*60000};
-        states.set(sha(t),state);
-        return json(r,200,{url:oauth.start(state)},{'Set-Cookie':cookie('nexus_oauth',t,300)});
-      }
-      const email=emailOf(body.email),password=body.password;
-      if(!email||typeof password!=='string'||password.length>128)return json(r,400,{error:'E-mail ou senha inválidos.'});
-      if(p==='/auth/signup'){
-        if(!validPassword(password)||typeof body.name!=='string'||!body.name.trim()||body.name.length>180||body.accepted!==true)return json(r,400,{error:'Informe nome, senha de 12 caracteres e aceite o cadastro.'});
-        const row=await directory.transact(async accounts=>{
-          if(accounts.some(a=>String(a.r[2]).toLowerCase()===email))return {value:null};
-          const now=stamp(),row=[randomUUID(),body.name.trim(),email,false,now,now,POLICY,now,'E-mail','Concluído',await hashPassword(password),''];
-          return {row,value:row};
-        });
-        if(!row)return json(r,409,{error:'Conta existente. Entre com seu método de cadastro.'});
-        return json(r,201,{user:profile(row)},{'Set-Cookie':issue(q,row)});
-      }
-      if(p==='/auth/login'){
-        const row=await directory.transact(async accounts=>{
-          const match=accounts.find(a=>String(a.r[2]).toLowerCase()===email),r=match?.r;
-          if(!(await verifyPassword(password,r?.[10]))||r?.[9]!=='Concluído')return {value:null};
-          const next=Array.from({length:12},(_,i)=>r[i]??'');next[5]=stamp();return {row:next,index:match.index,value:next};
-        });
-        if(!row)return json(r,401,{error:'E-mail ou senha inválidos.'});
-        return json(r,200,{user:profile(row)},{'Set-Cookie':issue(q,row)});
-      }
-      return json(r,404,{error:'Not found'});
-    }catch{
-      if(p==='/auth/google/callback')return redirect(r,'/entrar?erro=google',{'Set-Cookie':cookie('nexus_oauth','',0)});
-      return json(r,503,{error:'Planilha indisponível. Tente novamente.'});
+const emailOf=e=>typeof e==='string'&&e.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())&&!/^[=+\-@]/.test(e.trim())?e.trim().toLowerCase():null;
+const validEndpoint=s=>{try{const u=new URL(s);return u.origin==='https://script.google.com'&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}};
+const validToken=t=>typeof t==='string'&&/^(?:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}){2}$/i.test(t);
+const profile=u=>u&&typeof u.id==='string'&&u.id.length>0&&u.id.length<=128&&typeof u.name==='string'&&u.name.length<=180&&emailOf(u.email)&&(!u.status||u.status==='ACTIVE')?{id:u.id,name:u.name,email:emailOf(u.email),verified:false,method:'E-mail'}:null;
+
+export function createAppsScriptClient(endpoint,{fetchImpl=fetch}={}){
+  if(!validEndpoint(endpoint))throw Error('Invalid Apps Script deployment URL');
+  async function readResponse(response){
+    if(!response.ok||!response.headers.get('content-type')?.toLowerCase().includes('application/json'))throw Error('Apps Script unavailable');
+    const reader=response.body?.getReader();if(!reader)throw Error('Empty response');
+    const chunks=[];let total=0;
+    try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>32768){await reader.cancel();throw Error('Response too large');}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
+    const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!data||typeof data.success!=='boolean')throw Error('Invalid response');return data;
+  }
+  return async(action,fields={})=>{
+    const signal=AbortSignal.timeout(20000);
+    let response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action,...fields}),redirect:'manual',signal});
+    // ContentService redirects the reply to Googleusercontent. Never resend credentials to the redirect.
+    if([302,303].includes(response.status)){
+      const target=new URL(response.headers.get('location')||'',endpoint);
+      if(target.origin!=='https://script.googleusercontent.com'||target.pathname!=='/macros/echo'||target.username||target.password)throw Error('Unexpected Apps Script redirect');
+      await response.body?.cancel();
+      response=await fetchImpl(target.href,{method:'GET',headers:{'Accept':'application/json'},redirect:'error',signal});
     }
+    return readResponse(response);
+  };
+}
+export function createAccountRouter({api}={}){
+  const sessions=new Map(),limits=new Map();
+  const enabled=Boolean(api);
+  let inFlight=0;
+  const prune=()=>{const now=Date.now();for(const m of [sessions,limits])for(const [k,v] of m)if(v.exp<=now)m.delete(k);};
+  const active=q=>{const value=cookies(q).nexus_session;return value?sessions.get(sha(value)):null;};
+  const drop=q=>{const value=cookies(q).nexus_session;if(value)sessions.delete(sha(value));};
+  const issue=(q,user,remoteToken)=>{drop(q);if(sessions.size>=256)sessions.delete(sessions.keys().next().value);const t=random();sessions.set(sha(t),{user,remoteToken,exp:Date.now()+21600000});return cookie(t,21600);};
+  const limited=q=>{const k=q.socket?.remoteAddress||'local',l=limits.get(k)||{n:0,exp:Date.now()+60000};l.n++;limits.set(k,l);return l.n>12;};
+  const invoke=async(action,fields)=>{if(inFlight>=4)throw Error('Busy');inFlight++;try{return await api(action,fields);}finally{inFlight--;}};
+  return async(q,r)=>{
+    prune();const p=new URL(q.url,'http://localhost').pathname;
+    if(q.method==='GET'&&p==='/auth/config')return json(r,200,{enabled,googleEnabled:false});
+    if(q.method==='GET'&&p==='/auth/session'){
+      const session=active(q);if(!session)return json(r,200,{user:null});
+      try{const result=await invoke('validate',{token:session.remoteToken});const user=result.success?profile(result.user):null;
+        if(!user||user.id!==session.user.id){drop(q);return json(r,200,{user:null},{'Set-Cookie':cookie('',0)});}
+        return json(r,200,{user});
+      }catch{return json(r,503,{error:'Serviço de contas indisponível. Tente novamente.'});}
+    }
+    if(!enabled)return json(r,503,{error:'Ativação de contas pendente'});
+    if(q.method!=='POST')return json(r,404,{error:'Não encontrado.'});
+    if(p==='/auth/logout'){
+      const session=active(q);drop(q);
+      if(session){try{await invoke('logout',{token:session.remoteToken});}catch{/* local session remains revoked */}}
+      return json(r,200,{ok:true},{'Set-Cookie':cookie('',0)});
+    }
+    if(!['/auth/signup','/auth/login'].includes(p))return json(r,404,{error:'Não encontrado.'});
+    if(limited(q))return json(r,429,{error:'Muitas tentativas. Aguarde um minuto.'});
+    try{
+      let raw='';for await(const c of q){raw+=c;if(raw.length>4096)return json(r,413,{error:'Dados inválidos.'});}
+      let body;try{body=JSON.parse(raw||'{}');}catch{return json(r,400,{error:'Dados inválidos.'});}
+      const email=emailOf(body?.email),password=body?.password,signup=p==='/auth/signup';
+      if(!email||typeof password!=='string'||!password||password.length>128)return json(r,400,{error:'E-mail ou senha inválidos.'});
+      if(signup&&(password.length<12||typeof body.name!=='string'||!body.name.trim()||body.name.length>180||body.accepted!==true))return json(r,400,{error:'Informe nome, senha de pelo menos 12 caracteres e aceite o cadastro.'});
+      const result=await invoke(signup?'register':'login',{email,password,...(signup?{name:body.name.trim(),accepted:true}:{})});
+      if(!result.success){
+        if(/too many attempts/i.test(String(result.message)))return json(r,429,{error:'Muitas tentativas. Aguarde 15 minutos.'});
+        if(/unable to process/i.test(String(result.message)))return json(r,503,{error:'Serviço de contas indisponível. Tente novamente.'});
+        return json(r,signup?409:401,{error:signup?'Não foi possível criar esta conta. Verifique os dados ou tente entrar.':'E-mail ou senha inválidos.'});
+      }
+      const user=profile(result.user);
+      if(!user||user.email!==email||!validToken(result.token))return json(r,502,{error:'Resposta de cadastro inválida. Tente entrar novamente.'});
+      return json(r,signup?201:200,{user},{'Set-Cookie':issue(q,user,result.token)});
+    }catch{return json(r,503,{error:'Serviço de contas indisponível. Tente novamente.'});}
   };
 }
 export async function loadAccounts(env=process.env){
-  if(env.NEXUS_AUTH_ENABLED!=='true')return createAccountRouter();
-  const sheetId=(env.NEXUS_DIRECTORY_SHEET_ID||'').trim(),serviceEmail=(env.NEXUS_DIRECTORY_SERVICE_EMAIL||'').trim();
-  if(!/^[\w-]{20,}$/.test(sheetId)||!/@[a-z0-9.-]+\.iam\.gserviceaccount\.com$/i.test(serviceEmail)||!env.GOOGLE_APPLICATION_CREDENTIALS)return createAccountRouter();
-  try{
-    const [{GoogleAuth,OAuth2Client},{createDirectory}]=await Promise.all([import('google-auth-library'),import('./directory.mjs')]);
-    const google=new GoogleAuth({keyFilename:env.GOOGLE_APPLICATION_CREDENTIALS,scopes:['https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/drive.metadata.readonly']});
-    const api=await google.getClient(),credentials=await google.getCredentials();
-    if(credentials.client_email?.toLowerCase()!==serviceEmail.toLowerCase())throw Error('Wrong service identity');
-    const directory=createDirectory({request:opts=>api.request({...opts,timeout:15000,retry:false}),sheetId,serviceEmail});
-    let oauth;
-    const clientId=env.NEXUS_GOOGLE_CLIENT_ID,secret=env.NEXUS_GOOGLE_CLIENT_SECRET,redirectUri='http://127.0.0.1:8787/auth/google/callback';
-    if(clientId&&secret){
-      const client=new OAuth2Client(clientId,secret,redirectUri);
-      oauth={start:state=>client.generateAuthUrl({scope:['openid','email','profile'],access_type:'online',prompt:'select_account',state:state.state,nonce:state.nonce,code_challenge:sha(state.verifier),code_challenge_method:'S256'}),
-        exchange:async(code,state)=>{const {tokens}=await client.getToken({code,codeVerifier:state.verifier,redirect_uri:redirectUri});if(!tokens.id_token)throw Error('Missing identity');const ticket=await client.verifyIdToken({idToken:tokens.id_token,audience:clientId});const payload=ticket.getPayload();if(payload?.nonce!==state.nonce)throw Error('Nonce mismatch');return payload;}};
-    }
-    return createAccountRouter({directory,oauth});
-  }catch{console.warn('Nexus accounts disabled. Check Google service credential.');return createAccountRouter();}
+  if(env.NEXUS_AUTH_ENABLED!=='true'||!validEndpoint(env.NEXUS_APPS_SCRIPT_URL||''))return createAccountRouter();
+  return createAccountRouter({api:createAppsScriptClient(env.NEXUS_APPS_SCRIPT_URL)});
 }

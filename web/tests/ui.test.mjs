@@ -101,7 +101,7 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
     await page.getByRole('heading',{name:'Crie sua conta'}).waitFor();
     await page.getByText('Ativação de contas pendente').waitFor();
     assert.equal(await page.getByLabel('Nome completo').isDisabled(),true);
-    assert.equal(await page.getByRole('button',{name:'Continuar com Google'}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Continuar com Google'}).count(),0);
     assert.equal(await page.getByLabel('E-mail',{exact:true}).isDisabled(),true);
     assert.equal(await page.getByRole('button',{name:'Criar conta grátis'}).isDisabled(),true);
     assert.equal(await page.getByText('Áudio de teste').count(),0);
@@ -109,13 +109,41 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
     await page.getByRole('heading',{name:'Entrar no Nexus'}).waitFor();
     await page.getByText('Ativação de contas pendente').waitFor();
     assert.equal(await page.getByRole('button',{name:'Entrar',exact:true}).isDisabled(),true);
-    assert.equal(await page.getByRole('button',{name:'Continuar com Google'}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Continuar com Google'}).count(),0);
     await page.getByRole('link',{name:'Esqueci minha senha'}).click();
     await page.getByRole('heading',{name:'Recuperar senha'}).waitFor();
     await page.getByText('Ativação de contas pendente').waitFor();
     assert.equal(await page.getByText('Recuperação por e-mail ainda não está disponível.',{exact:false}).count(),1);
     assert.equal(accountRequests.includes('/library'),false);
     assert.equal(accountRequests.some(p=>p.startsWith('/jobs/')),false);
+    // Exercise the enabled interface using synthetic API responses, not the owner's sheet.
+    let fakeUser=null;
+    await page.route('**/auth/**',async route=>{
+      const p=new URL(route.request().url()).pathname;
+      if(p==='/auth/config')return route.fulfill({json:{enabled:true,googleEnabled:false}});
+      if(p==='/auth/session')return route.fulfill({json:{user:fakeUser}});
+      if(p==='/auth/signup'){
+        const input=route.request().postDataJSON();
+        assert.equal(input.email,'beta@example.invalid');assert.equal(input.accepted,true);
+        fakeUser={id:'fake',name:input.name,email:input.email,verified:false,method:'E-mail'};
+        return route.fulfill({status:201,json:{user:fakeUser}});
+      }
+      if(p==='/auth/logout'){fakeUser=null;return route.fulfill({json:{ok:true}});}
+      return route.fulfill({status:404,json:{error:'Unexpected'}});
+    });
+    await page.goto(url+'/cadastro');
+    await page.getByLabel('Nome completo').fill('Teste Nexus');
+    await page.getByLabel('E-mail',{exact:true}).fill('beta@example.invalid');
+    await page.getByLabel('Senha',{exact:true}).fill('Synthetic-password-42!');
+    await page.getByLabel('Confirmar senha',{exact:true}).fill('Synthetic-password-42!');
+    await page.getByText('Concordo com o armazenamento dos meus dados de cadastro na planilha privada do Nexus.').click();
+    await page.getByRole('button',{name:'Criar conta grátis'}).click();
+    await page.getByRole('heading',{name:'Minha conta'}).waitFor();
+    assert.equal(await page.getByText('beta@example.invalid').count(),1);
+    await page.getByRole('button',{name:'Sair da conta'}).click();
+    await page.getByRole('heading',{name:'Entrar no Nexus'}).waitFor();
+    await page.unroute('**/auth/**');
+    assert.equal(accountRequests.includes('/library'),false);
     page.off('request',observe);
     await page.goto(url+'/classico');
     await page.getByRole('heading',{name:'Create a song'}).waitFor();
