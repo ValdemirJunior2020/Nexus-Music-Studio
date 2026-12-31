@@ -26,7 +26,13 @@ if errorlevel 2 goto conflict
 if errorlevel 1 start "ACE Music Engine" /D "%ACE_DIR%" "%ACE_EXE%" serve
 powershell -NoProfile -Command "try { $r=Invoke-RestMethod 'http://127.0.0.1:8787/health' -TimeoutSec 8; if ($r.library) { exit 0 }; exit 2 } catch { exit 1 }"
 if errorlevel 2 goto conflict
-if errorlevel 1 start "Nexus Music Studio" /D "%STUDIO_DIR%." cmd /k node studio.mjs
+if errorlevel 1 (
+  if exist "%STUDIO_DIR%.env" (
+    start "Nexus Music Studio" /D "%STUDIO_DIR%." cmd /k node --env-file=.env studio.mjs
+  ) else (
+    start "Nexus Music Studio" /D "%STUDIO_DIR%." cmd /k node studio.mjs
+  )
+)
 echo Checking studio connection...
 powershell -NoProfile -Command "$deadline=(Get-Date).AddSeconds(60); do { try { $r=Invoke-RestMethod 'http://127.0.0.1:8787/health' -TimeoutSec 8; if ($r.library) { exit 0 } } catch {}; Start-Sleep -Seconds 2 } while ((Get-Date) -lt $deadline); exit 1"
 if errorlevel 1 (

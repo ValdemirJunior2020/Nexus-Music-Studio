@@ -36,7 +36,7 @@ before(async () => {
   });
   await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
   studio=spawn(process.execPath,['studio.mjs'],{
-    cwd:repo,env:{...process.env, MUSIC_LIBRARY:root, ACE_PORT:String(fixture.address().port)},
+    cwd:repo,env:{...process.env, NEXUS_AUTH_ENABLED:"false", MUSIC_LIBRARY:root, ACE_PORT:String(fixture.address().port)},
     stdio:['ignore','pipe','pipe']
   });
   const ready = new Promise((resolve,reject) => {
@@ -71,6 +71,7 @@ test('classic interface remains accessible and built frontend assets are served'
     assert.match(home,/lang="pt-BR"/);
     for(const url of assets){const r=await request(url);assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/javascript|text\/css/);}
   }
+  for(const route of ['/entrar','/cadastro','/conta','/esqueci-senha','/redefinir-senha']){const r=await request(route);assert.equal(r.status,200);}
   assert.equal((await request('/studio/assets/nonexistent.js')).status,404);
   assert.equal((await request('/studio/assets/invalid.json')).status,404);
 });
@@ -112,4 +113,10 @@ test('concurrent submissions admit exactly one job; invalid engine fails safely'
   assert.deepEqual(meta.formats,[]);
   assert.equal(meta.options.lyrics,body.lyrics);
   assert.equal(await readFile(path.join(job.folder,'Lyrics.txt'),'utf8'),body.lyrics);
+});
+
+test('accounts default disabled and origin guard applies',async()=>{
+  assert.deepEqual(await (await request('/auth/config')).json(),{enabled:false});
+  assert.equal((await request('/auth/directory',{})).status,503);
+  assert.equal((await request('/auth/directory',{}, {Origin:'https://example.invalid'})).status,403);
 });

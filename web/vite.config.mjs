@@ -13,5 +13,5 @@ const proxy = {
 export default defineConfig({
   base: '/studio/',
   server: {host: '127.0.0.1', port: 5173, strictPort: true,
-    proxy: {'/health': proxy, '/library': proxy, '/lyrics': proxy, '/generate': proxy, '/jobs': proxy}}
+    proxy: {'/health': proxy, '/library': proxy, '/lyrics': proxy, '/generate': proxy, '/jobs': proxy, '/auth': proxy}}
 });
