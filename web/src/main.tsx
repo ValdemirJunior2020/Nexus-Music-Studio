@@ -1,13 +1,15 @@
 import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {
-  Activity, AudioLines, AudioWaveform, BookOpen, CircleHelp, Coffee,
+  Activity, AudioLines, AudioWaveform, BookOpen, CircleHelp,
   Disc3, Download, Headphones, Library, ListMusic, Music2, Pause, Play,
   RefreshCw, Settings2, SlidersHorizontal, Sparkles, Square, Trash2, Volume2, VolumeX, WandSparkles
 } from 'lucide-react';
 import {api, fileUrl, formatTime, isActive, message, stateLabel, type Job, type Health} from './api';
 import './style.css';
 import './pearl.css';
+import loadingGif from './assets/nexus-music-loading.gif';
+import {generationEstimate, timingLabel} from './generation-timing';
 import {AccountPage,accountView} from './account';
 
 const genres=['Gospel','Worship','Rock','Hard Rock','Rock Alternativo','Heavy Metal','Metal Alternativo','Nu Metal','Metalcore','Metal Progressivo','Metal Atmosférico','Shoegaze','Grunge','Rock Cristão','Pop','Jazz','Blues','Country','Clássica','Cinematográfica','Eletrônica','EDM','Hip-Hop','Trap','R&B','Lo-Fi','Reggae','Sertanejo','Samba','MPB','Bossa Nova','Forró','Infantil','Instrumental'];
@@ -27,6 +29,7 @@ function App(){
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [preparingSince,setPreparingSince]=useState<number|null>(null);
   const [generatedLyrics,setGeneratedLyrics]=useState('');
   const [refreshing,setRefreshing]=useState(false);
   const gate=useRef(false);
@@ -78,7 +81,7 @@ function App(){
     if(form.voice!=='Instrumental'&&form.mode==='exact'&&!form.lyrics.trim()){setError('Insira a letra exata ou selecione o modo de criação de letras.');return;}
     if(!health?.engine){setError('Motor ACE Music indisponível. Verifique o servidor local antes de produzir.');return;}
     if(form.voice!=='Instrumental'&&form.mode==='idea'&&!health.ollama){setError('O assistente de letras está offline. Use uma letra exata ou o modo instrumental.');return;}
-    gate.current=true;setBusy(true);setGeneratedLyrics('');
+    gate.current=true;setPreparingSince(Date.now());setBusy(true);setGeneratedLyrics('');
     try {
       let config={...form};
       if(form.voice!=='Instrumental'&&form.mode==='idea'){
@@ -90,7 +93,7 @@ function App(){
       setNotice('Enviando solicitação ao motor local.');
       const job=await api<Job>('/generate',config);
       setNotice('');setJob(job);void refreshLibrary();
-    }catch(e){setError(message(e));setNotice('');}finally{gate.current=false;setBusy(false);}
+    }catch(e){setError(message(e));setNotice('');}finally{gate.current=false;setBusy(false);setPreparingSince(null);}
   }
   async function remove(job:Job){
     if(!window.confirm('Excluir permanentemente os arquivos exportados de “'+job.title+'” da sua biblioteca local?'))return;
@@ -157,12 +160,11 @@ function App(){
 
         <div className="center">
           {view==='studio'&&<>
-            <section className={'production-state '+(running||busy?'producing':'')} aria-live="polite">
-              <div className="state-icon">{running||busy?<Coffee size={22}/>:<Activity size={21}/>}</div>
-              <div className="state-body"><strong>{busy?notice||'Preparando solicitação':running?stateLabel(active!.status):notice||(health?.engine?'Estúdio pronto para criar':'Motor ACE Music indisponível')}</strong>
-              <p>{running?'Que tal um cafezinho? ☕ O motor está trabalhando na sua música.':busy?'Aguarde a resposta do motor local.':health?.engine?'As produções são executadas no seu computador.':'Conecte o ACE Music para iniciar uma produção.'}</p>
-              {(running||busy)&&<div className="indeterminate" role="progressbar" aria-label="Produção em andamento"/>}</div>
-            </section>
+            {blocked?<GenerationLoading job={running?active:null} preparingSince={preparingSince} stage={busy?notice||'Preparando solicitação':stateLabel(active!.status)} songs={songs}/>:<section className="production-state" aria-live="polite">
+              <div className="state-icon"><Activity size={21}/></div>
+              <div className="state-body"><strong>{notice||(health?.engine?'Estúdio pronto para criar':'Motor ACE Music indisponível')}</strong>
+              <p>{health?.engine?'As produções são executadas no seu computador.':'Conecte o ACE Music para iniciar uma produção.'}</p></div>
+            </section>}
             {error&&<div className="alert" role="alert">{error}<button onClick={()=>setError('')} aria-label="Fechar aviso">×</button></div>}
             {mode==='pro'&&form.voice!=='Instrumental'&&<section className="panel lyrics-panel">
               <div className="panel-heading"><span className="heading-icon"><BookOpen size={18}/></span><div><h2>Estúdio de letras</h2><p>{form.mode==='exact'?'Escreva ou cole a letra da música. O texto enviado será preservado.':'O assistente escreverá uma letra original a partir da sua ideia.'}</p></div><span className="counter">{form.lyrics.length.toLocaleString('pt-BR')} caracteres</span></div>
@@ -191,6 +193,27 @@ function App(){
       <footer className="footer"><span>Nexus Music Studio <span className="version">0.2</span></span><span><Headphones size={14}/> Saída de áudio do navegador</span><span><a href="/classico"><CircleHelp size={14}/> Interface clássica</a></span></footer>
     </div>
   );
+}
+function GenerationLoading({job,preparingSince,stage,songs}:{job:Job|null;preparingSince:number|null;stage:string;songs:Job[]}){
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{setNow(Date.now());const t=window.setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[]);
+  const start=job?.startedAt??preparingSince;
+  const elapsed=start?Math.max(0,Math.floor((now-start)/1000)):null;
+  const estimate=job?generationEstimate(songs):null;
+  const timing=timingLabel(estimate,elapsed,!!job);
+  return <section className="production-state producing generation-loading" aria-label="Produção em andamento">
+    <picture className="generation-animation"><img src={loadingGif} alt="Animação de criação musical" width={480} height={240}/></picture>
+    <div className="state-body generation-details">
+      <strong role="status">{stage}</strong>
+      <p>{job?'Seu áudio está sendo produzido pelo motor local.':'Preparando o pedido para o motor local.'}</p>
+      <div className="generation-times">
+        <div><small>Tempo decorrido</small><b data-testid="generation-elapsed">{elapsed===null?'—':formatTime(elapsed)}</b></div>
+        <div><small>Tempo restante estimado</small><b data-testid="generation-eta">{timing}</b></div>
+      </div>
+      <div className="indeterminate" role="progressbar" aria-label="Processamento em andamento"/>
+      <p className="generation-note">{estimate?'Estimativa baseada nas últimas produções concluídas. Pode variar conforme o motor e a música.':'A previsão será calculada assim que houver histórico de produções concluídas.'}</p>
+    </div>
+  </section>;
 }
 function CheckDot(){return <span className="check-dot"/>;}
 

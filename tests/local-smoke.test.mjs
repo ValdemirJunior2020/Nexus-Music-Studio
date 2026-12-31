@@ -11,6 +11,7 @@ import {fileURLToPath} from 'node:url';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const base = 'http://127.0.0.1:8787';
 let root, studio, fixture;
+let allowGeneration=false;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function request(route, body, headers = {}) {
   return fetch(base + route, body === undefined ? {headers} : {
@@ -31,7 +32,10 @@ before(async () => {
     // Deliberately refuses generation: verifies admission, not AI/audio quality.
     r.setHeader('Content-Type','application/json');
     if(q.url==='/api/info') return r.end(JSON.stringify({readiness:'test-only'}));
-    if(q.url==='/api/identity') return setTimeout(()=>r.end(JSON.stringify({service:'test-only'})),300);
+    if(q.url==='/api/identity') return setTimeout(()=>r.end(JSON.stringify({service:allowGeneration?'acemusic':'test-only'})),300);
+    if(allowGeneration&&q.url==='/api/sessions'&&q.method==='POST'){q.resume();return r.end(JSON.stringify({id:'timed-fixture'}));}
+    if(allowGeneration&&q.url==='/api/sessions/timed-fixture')return r.end(JSON.stringify({status:'complete',options:{duration:1}}));
+    if(allowGeneration&&q.url==='/api/sessions/timed-fixture/wav'){r.setHeader('Content-Type','audio/wav');return r.end(Buffer.alloc(44));}
     r.statusCode=503; r.end('{}');
   });
   await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
@@ -151,4 +155,23 @@ test('cancelled audio transfer does not terminate the studio',async()=>{
   const response=await request('/jobs/'+id+'/wav');
   assert.equal(response.status,200);
   assert.equal((await response.arrayBuffer()).byteLength,1024);
+});
+
+test('loading GIF is served and successful jobs record real elapsed timestamps',async()=>{
+  const assetNames=await readdir(path.join(repo,'web','dist','assets'));
+  const gif=assetNames.find(n=>/^nexus-music-loading-.*\.gif$/.test(n));
+  assert.ok(gif,'GIF included in studio build');
+  const img=await request('/studio/assets/'+gif);
+  assert.equal(img.status,200);assert.equal(img.headers.get('content-type'),'image/gif');
+  assert.equal(Buffer.from(await img.arrayBuffer()).subarray(0,6).toString(),'GIF89a');
+  allowGeneration=true;
+  try{
+    const created=await request('/generate',{title:'Timed generation fixture',genre:'test',language:'en',voice:'Instrumental',prompt:'Silence fixture only'});
+    assert.equal(created.status,202);const job=await created.json();assert.ok(Number.isFinite(job.startedAt));
+    let state;
+    for(let n=0;n<100;n++){state=await (await request('/jobs/'+job.id)).json();if(state.status==='complete'&&state.finishedAt)break;await wait(50);}
+    assert.equal(state.status,'complete');assert.ok(state.finishedAt>=state.startedAt);assert.deepEqual(state.formats,['wav']);
+    let meta;for(let n=0;n<50;n++){try{meta=JSON.parse(await readFile(path.join(job.folder,'Song-settings.json'),'utf8'));if(meta.finishedAt)break;}catch{}await wait(50);}
+    assert.equal(meta.finishedAt,state.finishedAt);assert.equal(meta.startedAt,state.startedAt);
+  }finally{allowGeneration=false;}
 });

@@ -1,7 +1,7 @@
 export type Job = {
   id: string; title: string; genre: string; status: string;
   formats: string[]; warnings?: string[]; error?: string;
-  resolvedDuration?: number; options?: {lyrics?: string; caption?: string; bpm?: number; language?: string};
+  startedAt?: number; finishedAt?: number; resolvedDuration?: number; options?: {lyrics?: string; caption?: string; bpm?: number; language?: string};
 };
 export type Health = {engine: {readiness?: string} | null; ollama: boolean};
 export const isActive = (job: Job | null | undefined) => Boolean(job && !['complete','failed'].includes(job.status));
