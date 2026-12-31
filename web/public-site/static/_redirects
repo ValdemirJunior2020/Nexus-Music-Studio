@@ -1,0 +1,8 @@
+/auth/config /auth-config.json 200
+/auth/session /auth-session.json 200
+/entrar /index.html 200
+/cadastro /index.html 200
+/conta /index.html 200
+/esqueci-senha /index.html 200
+/redefinir-senha /index.html 200
+/criar /index.html 200

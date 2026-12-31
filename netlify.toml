@@ -1,0 +1,6 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+[build]
+  command = "npm ci --prefix web --no-audit --no-fund && npm run build:public --prefix web"
+  publish = "web/public-dist"
+[build.environment]
+  NODE_VERSION = "24"
