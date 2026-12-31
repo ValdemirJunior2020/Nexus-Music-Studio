@@ -12,3 +12,26 @@
   .public-page-title{flex-wrap:wrap}
   .art-heading{flex-wrap:wrap}
 }
+
+/* Online studio uses the same component styles as the local Pearl workstation. */
+.online-studio .workspace{max-width:none}
+.online-studio .top-status{margin-left:auto}
+.online-studio .workspace-title{align-items:center}
+.online-greeting{font-size:14px;color:#52637b;margin-top:5px}
+.online-wait{margin:32px;padding:20px;background:#fff;border:1px solid #b4c1d1;border-radius:10px}
+.online-studio .online-save,.online-studio .online-export{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;border:1px solid #a4b5c7;background:#e8f1fc;color:#214e7b;border-radius:8px;padding:12px;font-size:14px;font-weight:700}
+.online-studio .online-save{background:#08757e;border-color:#08757e;color:#fff}
+.online-library-tools{padding:12px 12px 0;display:grid;gap:7px}
+.online-library-tools button,.online-upload{padding:9px 12px;display:flex;align-items:center;justify-content:center;gap:7px;background:#e8f1fc;color:#214e7b;border:1px solid #a6bfda;border-radius:7px;font-size:13px;font-weight:700}
+.online-studio .song-actions .online-download{color:#344e6a}
+.online-player-title{flex:1;min-width:0}
+.online-player-title p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.online-player-note{font-size:12px;color:#526983;align-self:center}
+.online-wave{display:block;width:100%;height:100%}
+.online-library-summary .panel-heading{background:#a65f17}
+.online-library-info{padding:20px;font-size:15px;color:#52637b}
+.online-studio .workspace>.center{min-width:0}
+.online-studio .generator-foot{line-height:1.4}
+.online-studio .downloads{flex-wrap:wrap}
+.online-studio .generator fieldset{min-width:0}
+@media(max-width:760px){.online-studio .top-status{max-width:100%;flex-wrap:wrap}.online-studio .workspace-title{align-items:flex-start}.online-studio .mode-switch{flex-shrink:0}}
