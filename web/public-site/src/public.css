@@ -35,3 +35,6 @@
 .online-studio .downloads{flex-wrap:wrap}
 .online-studio .generator fieldset{min-width:0}
 @media(max-width:760px){.online-studio .top-status{max-width:100%;flex-wrap:wrap}.online-studio .workspace-title{align-items:flex-start}.online-studio .mode-switch{flex-shrink:0}}
+.online-loading-gif{width:48px;height:48px;object-fit:contain;border-radius:8px}
+.online-studio .production-state:has(.online-loading-gif) .state-icon{width:54px;height:54px;flex:0 0 54px}
+.online-studio .song-actions a{display:inline-flex;gap:4px;align-items:center;font-size:12px}

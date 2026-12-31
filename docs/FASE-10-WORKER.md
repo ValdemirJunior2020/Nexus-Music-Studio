@@ -1,0 +1,19 @@
+# Phase 10 — Windows online worker (closed by default)
+The public studio keeps its original design, accounts, local drafts and imported audio. The online worker polls outbound HTTPS only; do not open ports on the router or expose the local server or ACE directly. No changes to trading tools. Local studio and worker must run from the SAME updated repository folder, and local studio must have been restarted after updating. The shared lock prevents concurrent generations through these two launchers; do not generate directly in ACE while the worker runs.
+
+## Setup (owner only)
+1. Update to this branch; stop only the old Nexus Studio Node window (not ACE, Ollama, or any trading process) and restart via START-NEXUS-MUSIC.bat.
+2. In the existing **online** Google Apps Script authentication project, keep the spreadsheet ID and gateway property. Add the contents of Nexus-Production.gs in a new script file; update Nexus-Public-Code.gs with the repository version (replace its spreadsheet placeholder with your existing ID). Run setupProduction once and authorize Drive access. Verify the newly created folder and job sheet are private. Deploy > Manage deployments > edit existing web app > New version > Deploy. Keep the same URL and current execute-as/access settings. Existing users and sessions are not deleted.
+3. In PowerShell, from the Nexus repository:
+   ```powershell
+   if (!(Test-Path ".env.worker")) { node -e "require('fs').writeFileSync('.env.worker','NEXUS_WORKER_KEY='+require('crypto').randomBytes(32).toString('hex')+'\n',{flag:'wx'})" }
+   notepad .env.worker
+   ```
+   In Netlify's Nexus Music Studio project environment variables, create NEXUS_WORKER_KEY (copy only the value, never share in chat) and NEXUS_PUBLIC_GENERATION_ENABLED=true and NEXUS_PRODUCTION_TEST_EMAIL (your registered Nexus email), with NEXUS_PUBLIC_GENERATION_OPEN=false. Use the existing auth variables unchanged. Deploy this branch's public build and functions; do not enable before the configuration is ready. Deploy only to Nexus Music Studio, not Nexus Command Center.
+4. Run START-NEXUS-WORKER.bat. It expects the existing local engine and updated Studio to be running. No new model or GPU process is launched. Visit /criar while logged in and test one original short song; the account must see its own MP3 only. Use an explicit production draft with original lyrics or instrumental settings. Only the test email can submit initially. Once the test is successful, set NEXUS_PUBLIC_GENERATION_OPEN=true to accept other accounts. Pause by stopping the worker (wait for active job to finish) and setting NEXUS_PUBLIC_GENERATION_ENABLED=false.
+5. A crash or uncertain engine result can leave private/ace-generation.lock behind. Do not automatically remove it. Inspect ACE, confirm no generation is active, close both Studio and worker, then manually remove only that lock file before restarting.
+
+## Initial limits and limitations
+- One simultaneous production, three submissions per UTC day globally, one per account per UTC day, three active/queued jobs total. Up to 90 submitted jobs retained; owner must review storage before expanding. MP3 only online, up to 3 MiB; longer files fail rather than publish partially. Local WAV/MP3/FLAC unchanged. No AI lyric generation online in this phase.
+- Estimate is derived from completed-job timing, not fabricated; first job displays elapsed time only. Computer must remain on and connected; queue closes when heartbeat expires. Polling and file delivery consume existing service quotas; no paid service or upgrade requested. Google Drive folder is new and independent of all existing music. Files are accessed through account-authorized endpoints; no public sharing links.
+- Tested using mock service calls and static builds, not the real online Drive/ACE pipeline. Real deployment and one controlled generation require the owner-side steps above first.

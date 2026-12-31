@@ -26,7 +26,7 @@ function doGet() { return output({ok:true,service:"Nexus Public Auth",version:2}
 function doPost(e) {
   let lock;
   try {
-    if (!e || !e.postData || e.postData.contents.length > 8192) return output({ok:false});
+    if (!e || !e.postData || e.postData.contents.length > 4*1024*1024+4096) return output({ok:false});
     const d = JSON.parse(e.postData.contents);
     const secret = PropertiesService.getScriptProperties().getProperty("NEXUS_PUBLIC_GATEWAY_SECRET");
     if (!secret || !equal(d.gateway,secret)) return output({ok:false});
@@ -35,6 +35,8 @@ function doPost(e) {
     const db = SpreadsheetApp.openById(PUBLIC_CONFIG.SPREADSHEET_ID);
     const users = db.getSheetByName(PUBLIC_CONFIG.USERS), sessions = db.getSheetByName(PUBLIC_CONFIG.SESSIONS);
     if (!users || !sessions) return output({ok:false});
+    if (typeof d.action==="string" && d.action.startsWith("queue_")) return output(queueAction_(db, users, sessions, d));
+    if(e.postData.contents.length>8192)return output({ok:false});
     const rows = () => users.getLastRow()<2?[]:users.getRange(2,1,users.getLastRow()-1,9).getValues();
     const find = (field,value) => { const all=rows(), i=all.findIndex(r=>String(r[field])===value); return i<0?null:{row:i+2,data:all[i]}; };
     const hex = s => typeof s==="string" && /^[a-f0-9]{64}$/.test(s);

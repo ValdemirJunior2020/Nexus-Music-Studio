@@ -1,0 +1,27 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+test('sheet queue: test-only access, ownership, single claim, daily quota, expiry and private delivery',async()=>{
+ const owner='owner',other='other',session='a'.repeat(64),session2='b'.repeat(64),now=Date.now();
+ const mk=rows=>({rows,getLastRow:()=>rows.length,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-1,r-1+n).map(row=>row.slice(c-1,c-1+w)),setValues:v=>v.forEach((row,i)=>row.forEach((x,j)=>rows[r-1+i][c-1+j]=x)),setValue:v=>rows[r-1][c-1]=v}),appendRow:r=>rows.push(r)});
+ const jobs=mk([['ID']]),users=mk([[],[owner,'Owner','owner@example.com','','','','','ACTIVE'],[other,'Other','other@example.com','','','','','ACTIVE']]),sessions=mk([[],['s:'+session,owner,now+60000],['s:'+session2,other,now+60000]]);
+ const props=new Map([['NEXUS_AUDIO_FOLDER','folder']]),files=new Map();
+ const ctx=vm.createContext({Date,JSON,Math,Number,String,Array,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)})},SpreadsheetApp:{flush(){}},Utilities:{getUuid:randomUUID,base64Decode:s=>Buffer.from(s,'base64'),base64Encode:b=>Buffer.from(b).toString('base64'),newBlob:b=>b},DriveApp:{Access:{PRIVATE:'private'},Permission:{NONE:'none'},getFolderById:()=>({getSharingAccess:()=> 'private',getEditors:()=>[],getViewers:()=>[],createFile:bytes=>{const id=randomUUID(),f={getId:()=>id,setSharing(){},getSize:()=>bytes.length,isTrashed:()=>false,getBlob:()=>({getBytes:()=>bytes})};files.set(id,f);return f;}}),getFileById:id=>files.get(id)}});
+ vm.runInContext(await readFile(new URL('../docs/apps-script/Nexus-Production.gs',import.meta.url),'utf8'),ctx);
+ const q=(action,params={})=>ctx.queueAction_({getSheetByName:()=>jobs},users,sessions,{action:'queue_'+action,...params});
+ assert.equal(q('submit',{session,open:true,job:{title:'A'}}).code,'offline');
+ q('heartbeat',{ready:true});
+ assert.equal(q('submit',{session,job:{title:'A'}}).code,'closed');
+ assert.equal(q('submit',{session:session2,testEmail:'owner@example.com',job:{title:'B'}}).code,'closed');
+ const a=q('submit',{session,testEmail:'owner@example.com',job:{title:'A'}});assert.ok(a.ok);
+ assert.equal(q('submit',{session,open:true,job:{title:'Duplicate'}}).code,'limit');
+ const claim=q('claim',{ready:true}).job;assert.equal(claim.id,a.job.id);assert.equal(q('claim',{ready:true}).job,null);
+ assert.equal(q('finish',{id:claim.id,lease:'wrong',audio:'AA=='}).ok,false);
+ assert.equal(q('finish',{id:claim.id,lease:claim.lease,audio:'AA=='}).ok,true);
+ assert.equal(q('audio',{session:session2,id:claim.id}).ok,false);
+ assert.equal(q('audio',{session,id:claim.id}).audio,'AA==');
+ assert.equal(q('status',{session:session2,open:true}).jobs.length,0);
+ assert.equal(q('status',{session,open:true}).jobs[0].status,'complete');
+});
