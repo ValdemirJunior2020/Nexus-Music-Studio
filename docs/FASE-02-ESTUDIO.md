@@ -1,9 +1,9 @@
 # NEXUS MUSIC STUDIO — Fase 02: estúdio local em português
 
 ## Entrega
-Nova interface React/TypeScript em web/, compilada com Vite; paleta escura com acentos roxo/ciano e organização em três painéis em tela larga. A interface consome as rotas reais do servidor local e mantém a antiga disponível em /classico. Não publica nenhuma porta nem cria serviços cloud.
+Nova interface React/TypeScript em web/, compilada com Vite; paleta Pearl de alto contraste: área de trabalho clara, cabeçalho azul-marinho, gerador roxo, editor de letras verde-petróleo, player azul com timeline escura e biblioteca âmbar; organização em três painéis em tela larga. A interface consome as rotas reais do servidor local e mantém a antiga disponível em /classico. Não publica nenhuma porta nem cria serviços cloud.
 
-- Modo rápido (padrão em celular) e profissional (padrão no desktop).
+- Modo rápido (padrão em celular) e profissional (padrão no desktop). Rótulos, campos e ações de tamanho ampliado, com hierarquia visual e cores independentes por área de trabalho.
 - Gerador com título, gênero pesquisável, idioma, descrição, vozes, instrumental, BPM opcional no modo profissional e duração automática.
 - Editor de letras com modo exato e assistente opcional Ollama. Letras exatas vazias são rejeitadas; o texto não é reescrito ou aparado na submissão ao ACE. Isso não garante desempenho de interpretação vocal do modelo.
 - Reaproveita biblioteca existente, histórico local, formatos exportados disponíveis e remoção após confirmação.

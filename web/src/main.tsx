@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import {api, fileUrl, formatTime, isActive, message, stateLabel, type Job, type Health} from './api';
 import './style.css';
+import './pearl.css';
 
 const genres=['Gospel','Worship','Rock','Hard Rock','Rock Alternativo','Heavy Metal','Metal Alternativo','Nu Metal','Metalcore','Metal Progressivo','Metal Atmosférico','Shoegaze','Grunge','Rock Cristão','Pop','Jazz','Blues','Country','Clássica','Cinematográfica','Eletrônica','EDM','Hip-Hop','Trap','R&B','Lo-Fi','Reggae','Sertanejo','Samba','MPB','Bossa Nova','Forró','Infantil','Instrumental'];
 const voices=[['Male vocal','Masculina'],['Female vocal','Feminina'],['Duet','Dueto'],['Choir','Coral'],['Instrumental','Instrumental']];
@@ -116,7 +117,7 @@ function App(){
         </div>
       </header>
       <div className="workspace-title">
-        <div><p className="eyebrow">NEXUS / ESTÚDIO</p><h1>{view==='studio'?'Criar música':'Minha biblioteca'}</h1></div>
+        <div><h1>{view==='studio'?'Criar música':'Minha biblioteca'}</h1></div>
         <div className="mode-switch" role="group" aria-label="Modo de trabalho">
           <button className={mode==='quick'?'mode-active':''} onClick={()=>{setMode('quick');setView('studio');}}><Sparkles size={16}/> Rápido</button>
           <button className={mode==='pro'?'mode-active':''} onClick={()=>{setMode('pro');setView('studio');}}><SlidersHorizontal size={16}/> Profissional</button>
@@ -132,7 +133,7 @@ function App(){
                 <label>Gênero<input value={form.genre} list="genres" onChange={e=>update('genre',e.target.value)} required maxLength={80}/><datalist id="genres">{genres.map(g=><option key={g} value={g}/>)}</datalist></label>
                 <label>Idioma<select value={form.language} onChange={e=>update('language',e.target.value)}><option value="pt-BR">Português (BR)</option><option value="en">Inglês</option><option value="es">Espanhol</option></select></label>
               </div>
-              <label>Descrição musical<textarea value={form.prompt} onChange={e=>update('prompt',e.target.value)} placeholder="Piano delicado, violão, bateria acústica e refrão emocionante..." rows={4} maxLength={8000} required/></label>
+              <label>Descrição musical<span className="field-hint">Estilo, instrumentos e clima da música</span><textarea value={form.prompt} onChange={e=>update('prompt',e.target.value)} placeholder="Piano delicado, violão, bateria acústica e refrão emocionante..." rows={4} maxLength={8000} required/></label>
               <div className="row-label"><span>Voz</span><span className="subtle">Influência na descrição</span></div>
               <div className="voice-options">{voices.map(([value,label])=><button type="button" key={value} className={form.voice===value?'choice selected':'choice'} onClick={()=>update('voice',value)} aria-pressed={form.voice===value}>{label}</button>)}</div>
               {mode==='pro'&&<>
@@ -163,8 +164,8 @@ function App(){
             </section>
             {error&&<div className="alert" role="alert">{error}<button onClick={()=>setError('')} aria-label="Fechar aviso">×</button></div>}
             {mode==='pro'&&form.voice!=='Instrumental'&&<section className="panel lyrics-panel">
-              <div className="panel-heading"><span className="heading-icon"><BookOpen size={18}/></span><div><h2>Estúdio de letras</h2><p>{form.mode==='exact'?'A letra enviada será preservada.':'O assistente escreverá uma letra original a partir da sua ideia.'}</p></div><span className="counter">{form.lyrics.length.toLocaleString('pt-BR')} caracteres</span></div>
-              <textarea aria-label={form.mode==='exact'?'Letra exata':'Ideia para a letra'} className="lyric-editor" value={form.lyrics} disabled={blocked} onChange={e=>update('lyrics',e.target.value)} placeholder={form.mode==='exact'?'[Verse 1]\n\n[Chorus]\n\n[Bridge]':'Descreva o tema, a mensagem e o sentimento da sua música.'} rows={7} maxLength={28000}/>
+              <div className="panel-heading"><span className="heading-icon"><BookOpen size={18}/></span><div><h2>Estúdio de letras</h2><p>{form.mode==='exact'?'Escreva ou cole a letra da música. O texto enviado será preservado.':'O assistente escreverá uma letra original a partir da sua ideia.'}</p></div><span className="counter">{form.lyrics.length.toLocaleString('pt-BR')} caracteres</span></div>
+              <textarea aria-label={form.mode==='exact'?'Letra exata':'Ideia para a letra'} className="lyric-editor" value={form.lyrics} disabled={blocked} onChange={e=>update('lyrics',e.target.value)} placeholder={form.mode==='exact'?'Escreva ou cole a sua letra aqui...\n\n[Verse 1]\n\n[Chorus]\n\n[Bridge]':'Descreva o tema, a mensagem e o sentimento da sua música.'} rows={7} maxLength={28000}/>
               {form.mode==='exact'&&<div className="section-tags">{['Intro','Verse 1','Chorus','Bridge','Outro'].map(tag=><button key={tag} disabled={blocked} onClick={()=>update('lyrics',form.lyrics+(form.lyrics?'\n':'')+'['+tag+']\n')}>+ {tag}</button>)}</div>}
             </section>}
             {generatedLyrics&&<section className="panel generated-lyrics"><div className="panel-heading"><BookOpen size={19}/><h2>Letra gerada</h2></div><pre>{generatedLyrics}</pre></section>}
