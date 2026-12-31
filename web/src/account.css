@@ -57,3 +57,5 @@
 .account-or { display:flex; align-items:center; gap:12px; color:#546b82; font-size:13px; margin:18px 0; }
 .account-or::before,.account-or::after {content:"";height:1px;background:#bfcddd;flex:1;}
 .account-card form>.policy-note {margin:10px 0 15px;}
+
+.account-studio-link{display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;min-height:46px}

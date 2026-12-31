@@ -32,10 +32,11 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
     await mkdir(folder,{recursive:true});
     await writeFile(path.join(folder,'Áudio de teste.wav'),silentWav());
     await writeFile(path.join(folder,'Song-settings.json'),JSON.stringify({
-      id:sampleId,title:'Áudio de teste',genre:'Testes',status:'complete',formats:['wav'],filename:'Áudio de teste',folder,options:{lyrics:''}
+      id:sampleId,title:'Áudio de teste',genre:'Testes',status:'complete',formats:['wav'],filename:'Áudio de teste',folder,options:{lyrics:''},startedAt:Date.now()-300000,finishedAt:Date.now()-120000
     }));
     fixture=http.createServer((q,r)=>{
       r.setHeader('Content-Type','application/json');
+      if(q.url==='/api/identity')return setTimeout(()=>r.end(JSON.stringify({service:'not-acemusic'})),3000);
       r.end(JSON.stringify(q.url==='/api/info'?{readiness:'fixture'}:{service:'not-acemusic'}));
     });
     await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
@@ -65,7 +66,16 @@ test('professional local UI, quick mode, real library, transport and mobile', {t
     await page.getByRole('button',{name:'Instrumental',exact:true}).click();
     assert.equal(await page.getByRole('heading',{name:'Estúdio de letras'}).count(),0);
     await page.getByRole('button',{name:'Gerar música',exact:true}).click();
+    await page.getByAltText('Animação de criação musical').waitFor();
+    await page.waitForFunction(()=>document.querySelector('.generation-animation img')?.naturalWidth===480);
+    await page.waitForFunction(()=>document.querySelector('[data-testid="generation-eta"]')?.textContent?.startsWith('≈ '));
+    await page.waitForFunction(()=>document.querySelector('[data-testid="generation-elapsed"]')?.textContent!=='00:00');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.setViewportSize({width:1440,height:950});
     await page.getByRole('alert').getByText('O motor conectado não foi reconhecido.').waitFor();
+    assert.equal(await page.getByAltText('Animação de criação musical').count(),0);
     await page.getByRole('button',{name:'Fechar aviso'}).click();
     await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
     await page.getByRole('heading',{name:'Minha biblioteca',exact:true}).waitFor();
