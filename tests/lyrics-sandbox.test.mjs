@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {lyricSpec} from '../netlify/functions/nexus-lyrics.mjs';
+import {lyricInput} from '../online-worker.mjs';
+test('lyrics input is bounded and maps Brazilian Portuguese to local Ollama workflow',()=>{
+ const valid={title:'Teste',genre:'Gospel',description:'Piano suave',idea:'esperança',language:'Português (BR)'};
+ assert.deepEqual(lyricSpec(valid),valid);assert.equal(lyricSpec({...valid,description:'x'.repeat(1501)}),null);
+ assert.equal(lyricSpec({...valid,language:'unknown'}),null);assert.equal(lyricInput(valid).language,'pt-BR');
+});
+test('lyrics queue separates accounts and credits, requires a worker lease and stores text not formulas',async()=>{
+ const owner='one',other='two',session='a'.repeat(64),session2='b'.repeat(64),now=Date.now();
+ const mk=rows=>({rows,getLastRow:()=>rows.length,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-1,r-1+n).map(row=>row.slice(c-1,c-1+w)),setValues:v=>v.forEach((row,i)=>row.forEach((x,j)=>rows[r-1+i][c-1+j]=x)),setValue:v=>rows[r-1][c-1]=v}),appendRow:r=>rows.push(r)});
+ const users=mk([[],[owner,'Owner','owner@example.com','','','','','ACTIVE'],[other,'Other','other@example.com','','','','','ACTIVE']]),sessions=mk([[],['s:'+session,owner,now+600000],['s:'+session2,other,now+600000]]);
+ const props=new Map([['NEXUS_SCRIPT_MODE','sandbox'],['NEXUS_SANDBOX_PAYWALL','true']]),sheets={};
+ const db={getSheetByName:n=>sheets[n]};
+ const ctx=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)})},SpreadsheetApp:{flush(){}},Utilities:{getUuid:randomUUID},ensureSheet:(d,n,h)=>{sheets[n]=mk([h]);}});
+ vm.runInContext(await readFile(new URL('../docs/apps-script/Nexus-Lyrics-Sandbox.gs',import.meta.url),'utf8'),ctx);
+ const q=(action,args={})=>ctx.lyricsAction_(db,users,sessions,{action:'queue_lyrics_'+action,session,paywall:true,testEmail:'owner@example.com',...args});
+ assert.equal(q('status').online,false);assert.equal(q('claim',{ready:true}).ok,true);assert.equal(q('status').online,true);
+ const job={title:'Teste',genre:'Gospel',description:'Piano',idea:'',language:'Português (BR)'};
+ assert.equal(q('submit',{job,session:session2}).ok,false);
+ const id=q('submit',{job}).job.id;assert.equal(q('submit',{job}).code,'busy');
+ const claim=q('claim',{ready:true}).job;assert.equal(claim.id,id);
+ const lyrics='[Verse] Eu caminho em paz, com fé e esperança.';
+ assert.equal(q('finish',{id,lease:randomUUID(),lyrics}).ok,false);
+ assert.equal(q('finish',{id,lease:claim.lease,lyrics}).ok,true);
+ assert.equal(q('status',{id}).job.lyrics,lyrics);assert.equal(q('status',{id,session:session2}).job,null);
+ assert.equal(q('status',{id,paywall:false}).ok,false);
+ assert.match(sheets.Nexus_Lyrics_Sandbox.rows[1][8],/^\{/);
+});

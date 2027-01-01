@@ -13,6 +13,19 @@ async function cloud(action,data){return (await request(site+'/production/'+acti
 async function local(p,data){return (await request(ace+p,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();}
 export function options(s){return {caption:[s.genre,s.voice,s.language==='Português (BR)'?'clear native Brazilian Portuguese singing':s.language==='Español'?'clear Spanish singing':'clear English singing',s.description].join(', '),lyrics:s.voice==='Instrumental'?'':s.lyrics,abc:true,language:({'Português (BR)':'pt',English:'en',Español:'es'})[s.language],...(s.bpm?{bpm:s.bpm}:{})};}
 async function ready(){try{const [id,info,studio]=await Promise.all([local('/api/identity'),local('/api/info'),request('http://127.0.0.1:8787/health').then(r=>r.json())]);return studio.onlineWorkerCompatible===true&&id.service==='acemusic'&&info.readiness==='ready'&&Array.isArray(info.queued)&&info.queued.length===0;}catch{return false;}}
+async function lyricsCloud(action,data){return (await request(site+'/lyrics/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(data)})).json();}
+async function lyricsReady(){try{const h=await (await request('http://127.0.0.1:8787/health',{},5000)).json();return h.onlineWorkerCompatible===true&&h.ollama===true;}catch{return false;}}
+export function lyricInput(s){return {title:s.title,genre:s.genre,prompt:s.description,lyrics:s.idea||s.title,language:({'Português (BR)':'pt-BR',English:'en',Español:'es'})[s.language]};}
+async function runLyrics(job){
+ console.log('Criando letra com Ollama',job.id);
+ try{
+  const response=await request('http://127.0.0.1:8787/lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lyricInput(job.spec))},200000);
+  const v=await response.json(),lyrics=typeof v.lyrics==='string'?v.lyrics.trim():'';
+  if(lyrics.length>3500||lyrics.split(/\s+/).length<8)throw Error('Letra inválida');
+  const done=await lyricsCloud('finish',{id:job.id,lease:job.lease,lyrics});if(!done.ok)throw Error('Envio da letra falhou');
+  console.log('Letra concluída',job.id);return true;
+ }catch(e){console.error('Letra não concluída:',e.message);await lyricsCloud('fail',{id:job.id,lease:job.lease}).catch(()=>{});return e.name!=='TimeoutError'&&e.name!=='AbortError';}
+}
 async function jobRun(job){
  let safeToRelease=false;
  try{
@@ -60,6 +73,10 @@ async function main(){
    if(await ready())release=await reserveEngine();
    if(!release){await cloud('heartbeat',{ready:false});}
    else{
+    if(sandbox){
+     const lyr=await lyricsCloud('claim',{ready:await lyricsReady()}).catch(()=>null);
+     if(lyr?.job){uncertain=true;const done=await runLyrics(lyr.job);if(!done){console.error('Estado do Ollama incerto. Worker parado; confira o motor:',lockPath);return;}uncertain=false;continue;}
+    }
     const v=await cloud('claim',{ready:true});
     if(v.job){uncertain=true;const done=await jobRun(v.job);if(!done){console.error('Estado do motor incerto. Worker parado; confira o ACE antes de liberar:',lockPath);return;}uncertain=false;}
    }

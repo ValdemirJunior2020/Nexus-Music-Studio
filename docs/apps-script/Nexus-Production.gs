@@ -18,6 +18,7 @@ function queueAction_(db,users,sessions,d){
  if(!sh||!folder)return {ok:false,code:'offline'};
  const paywall=p.getProperty('NEXUS_SANDBOX_PAYWALL')==='true';
  if(paywall!==(d.paywall===true))return {ok:false,code:'offline'};
+ if(typeof d.action==='string'&&d.action.startsWith('queue_lyrics_'))return typeof lyricsAction_==='function'?lyricsAction_(db,users,sessions,d):{ok:false,code:'offline'};
  const pay=paywall?paywallState_(db):null;
  if(paywall&&!pay)return {ok:false,code:'offline'};
  const all=sh.getLastRow()<2?[]:sh.getRange(2,1,sh.getLastRow()-1,9).getValues();
