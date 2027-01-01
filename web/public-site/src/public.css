@@ -35,6 +35,16 @@
 .online-studio .downloads{flex-wrap:wrap}
 .online-studio .generator fieldset{min-width:0}
 @media(max-width:760px){.online-studio .top-status{max-width:100%;flex-wrap:wrap}.online-studio .workspace-title{align-items:flex-start}.online-studio .mode-switch{flex-shrink:0}}
-.online-loading-gif{width:48px;height:48px;object-fit:contain;border-radius:8px}
-.online-studio .production-state:has(.online-loading-gif) .state-icon{width:54px;height:54px;flex:0 0 54px}
+/* The existing 2:1 loading animation takes center stage only while a job is active. */
+.online-studio .production-state.production-active{background:#e8f6f6;border-color:#64b7b9;gap:22px;padding:20px;min-height:164px;align-items:center;box-shadow:0 3px 12px #183e4c12}
+.online-production-art{width:clamp(180px,30%,320px);flex:0 0 auto;overflow:hidden;border-radius:10px;background:#192a44;border:1px solid #386477;line-height:0}
+.online-loading-gif{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:contain}
+.online-studio .online-production-body strong{font-size:clamp(19px,1.7vw,26px);line-height:1.15;color:#123c53;font-weight:800}
+.online-studio .online-production-body .production-song-name{font-size:14px;color:#395b6f;margin-top:5px;overflow-wrap:anywhere}
+.production-timers{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:13px}
+.production-timers>div{min-width:0;display:grid;gap:3px}
+.production-timers span{font-size:12px;font-weight:650;color:#36586b}
+.production-timers b{font-size:28px;line-height:1.1;letter-spacing:-.6px;color:#153c51;font-variant-numeric:tabular-nums}
+.production-timers .estimate-pending{font-size:18px;letter-spacing:0;line-height:1.5}
+@media(max-width:760px){.online-studio .production-state.production-active{flex-direction:column;align-items:stretch;gap:15px;padding:16px}.online-production-art{width:min(100%,320px);align-self:center}.production-timers{gap:12px 18px}.production-timers b{font-size:24px}}
 .online-studio .song-actions a{display:inline-flex;gap:4px;align-items:center;font-size:12px}
