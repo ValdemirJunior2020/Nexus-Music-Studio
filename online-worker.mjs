@@ -1,10 +1,12 @@
 import {pathToFileURL} from 'node:url';
+import {mkdir,writeFile,unlink} from 'node:fs/promises';
+import {MAX_SOURCE_AUDIO,fitOnlineMp3} from './online-audio.mjs';
 import {reserveEngine,lockPath} from './engine-lock.mjs';
 const site='https://nexus-music-studio.netlify.app';
 const ace='http://127.0.0.1:'+(process.env.ACE_PORT||23765);
 const key=process.env.NEXUS_WORKER_KEY||'';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const maxAudio=3*1024*1024;
+
 async function request(url,options={},timeout=25000){const r=await fetch(url,{...options,signal:AbortSignal.timeout(timeout)});if(!r.ok)throw Error('HTTP '+r.status);return r;}
 async function cloud(action,data){return (await request(site+'/production/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(data)})).json();}
 async function local(p,data){return (await request(ace+p,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();}
@@ -15,6 +17,7 @@ async function jobRun(job){
  try{
   console.log('Produzindo pedido',job.id);const session=await local('/api/sessions',options(job.spec));
   if(!/^[a-zA-Z0-9_-]+$/.test(session.id||''))throw Error('Invalid session');
+  console.log('Sessão ACE:',session.id);
   const start=Date.now();let beat=0;
   for(;;){
    const s=await local('/api/sessions/'+session.id);
@@ -25,11 +28,17 @@ async function jobRun(job){
    await sleep(3000);
   }
   const response=await request(ace+'/api/sessions/'+session.id+'/mp3',{},120000);
-  const chunks=[];let size=0;for await(const part of response.body){size+=part.length;if(size>maxAudio)throw Error('Audio exceeds beta limit');chunks.push(part);}
+  const chunks=[];let size=0;for await(const part of response.body){size+=part.length;if(size>MAX_SOURCE_AUDIO)throw Error('Audio exceeds 64 MiB source limit');chunks.push(part);}
   if(!size)throw Error('Empty audio');
-  const payload={id:job.id,lease:job.lease,audio:Buffer.concat(chunks).toString('base64')};
+  if(!/^[0-9a-f-]{36}$/.test(job.id))throw Error('Invalid job ID');
+  const source=Buffer.concat(chunks),folder=new URL('./private/online-audio/',import.meta.url),backup=new URL(job.id+'.mp3',folder);
+  await mkdir(folder,{recursive:true});await writeFile(backup,source,{flag:'wx'});
+  console.log('Áudio original:',(size/1048576).toFixed(2),'MiB. Preparando envio.');
+  const fitted=await fitOnlineMp3(source);
+  console.log('MP3 para envio:',(fitted.audio.length/1048576).toFixed(2),'MiB',fitted.bitrate?fitted.bitrate+' kbps':'original');
+  const payload={id:job.id,lease:job.lease,audio:fitted.audio.toString('base64')};
   let delivered=false;for(let i=0;i<3;i++){try{const v=await cloud('finish',payload);if(v.ok){delivered=true;break;}}catch{}await sleep(5000);}
-  if(!delivered)throw Error('Upload unsuccessful');console.log('Pedido concluído',job.id);
+  if(!delivered)throw Error('Upload unsuccessful; original saved in private/online-audio');await unlink(backup).catch(()=>{});console.log('Pedido concluído',job.id);
  }catch(e){console.error('Pedido não concluído:',e.message);await cloud('fail',{id:job.id,lease:job.lease}).catch(()=>{});}
  return safeToRelease;
 }
