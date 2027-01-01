@@ -73,3 +73,5 @@
 .online-studio .paypal-unlock-action{background:#ffc439;border:1px solid #c28a00;color:#192a44;box-shadow:0 2px 5px #192a4415}.online-studio .paypal-unlock-action:hover{background:#f4b51c}.online-studio .paypal-unlock-action:focus-visible{outline:3px solid #2368ba;outline-offset:2px}.online-studio .credit-balance{color:#d7e8f2;font-size:12px;font-weight:700;white-space:nowrap}
 
 .lyrics-result{display:grid;gap:8px;margin:10px 0}.lyrics-result textarea{width:100%;white-space:pre-wrap;resize:vertical}
+
+.online-studio .lyric-idea-field{margin-top:12px;padding:12px;border:1px solid #c7d9df;border-radius:8px;background:#f0f8f8}.online-studio .lyric-idea-field textarea{background:#fff;resize:vertical;min-height:100px}.lyric-idea-count{display:block;text-align:right;font-size:11px;font-weight:400;color:#587080}
