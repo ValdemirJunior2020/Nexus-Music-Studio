@@ -1,0 +1,56 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {makePreviewMp3,decodedAudioSeconds,getMp3Encoders} from '../online-audio.mjs';
+const run=promisify(execFile);
+test('real MP3 preview is physically limited to at most 60 seconds (silent fixture)',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'nexus-preview-test-'));
+ try{
+  const wav=path.join(dir,'fixture.wav'),mp3=path.join(dir,'fixture.mp3'),result=path.join(dir,'preview.mp3');
+  const bytes=44100*2*2*75,pcm=Buffer.alloc(44+bytes);
+  pcm.write('RIFF',0);pcm.writeUInt32LE(36+bytes,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(2,22);pcm.writeUInt32LE(44100,24);pcm.writeUInt32LE(176400,28);pcm.writeUInt16LE(4,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(bytes,40);
+  await writeFile(wav,pcm);const [encoder]=await getMp3Encoders();assert.ok(encoder);
+  await run('ffmpeg',['-v','error','-i',wav,'-c:a',encoder,'-b:a','128k','-y',mp3]);
+  const source=await readFile(mp3),preview=await makePreviewMp3(source);
+  await writeFile(result,preview.audio);
+  const n=await decodedAudioSeconds(result);assert.ok(n>59&&n<=60);assert.ok(await decodedAudioSeconds(mp3)>74);assert.ok(preview.audio.length<source.length);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('preview is separate, full MP3 blocked until an atomic credit unlock; duplicate unlock, other accounts, refunds',async()=>{
+ const owner='owner',other='other',session='a'.repeat(64),session2='b'.repeat(64),now=Date.now();
+ const mk=rows=>({rows,getLastRow:()=>rows.length,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-1,r-1+n).map(row=>row.slice(c-1,c-1+w)),setValues:v=>v.forEach((row,i)=>row.forEach((x,j)=>rows[r-1+i][c-1+j]=x)),setValue:v=>rows[r-1][c-1]=v}),appendRow:r=>rows.push(r)});
+ const jobs=mk([[]]),users=mk([[],[owner,'Owner','owner@example.com','','','','','ACTIVE'],[other,'Other','other@example.com','','','','','ACTIVE']]),sessions=mk([[],['s:'+session,owner,now+60000],['s:'+session2,other,now+60000]]);
+ const payments=mk([[]]),previews=mk([[]]),unlocks=mk([[]]),sheets={'Nexus_Online_Jobs':jobs,'Nexus_Previews_Sandbox':previews,'Nexus_Unlocks_Sandbox':unlocks,'Nexus_Billing_Sandbox':payments};
+ const props=new Map([['NEXUS_AUDIO_FOLDER','folder'],['NEXUS_SANDBOX_PAYWALL','true']]),files=new Map();
+ const ctx=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)})},SpreadsheetApp:{flush(){}},Utilities:{getUuid:randomUUID,base64Decode:s=>Buffer.from(s,'base64'),base64Encode:b=>Buffer.from(b).toString('base64'),newBlob:b=>b},DriveApp:{Access:{PRIVATE:'private'},Permission:{NONE:'none'},getFolderById:()=>({getSharingAccess:()=> 'private',getEditors:()=>[],getViewers:()=>[],createFile:bytes=>{const id=randomUUID(),f={getId:()=>id,setSharing(){},getSize:()=>bytes.length,isTrashed:()=>false,getBlob:()=>({getBytes:()=>bytes})};files.set(id,f);return f;}}),getFileById:id=>files.get(id)}});
+ for(const f of ['Nexus-Production.gs','Nexus-Billing-Sandbox.gs','Nexus-Paywall-Sandbox.gs'])vm.runInContext(await readFile(new URL('../docs/apps-script/'+f,import.meta.url),'utf8'),ctx);
+ const db={getSheetByName:n=>sheets[n]};
+ const q=(action,args={})=>ctx.queueAction_(db,users,sessions,{action:'queue_'+action,session,paywall:true,open:true,...args});
+ const b=()=>ctx.billingAction_(db,users,sessions,{action:'billing_balance',session});
+ assert.equal(q('heartbeat',{ready:true,paywall:false}).ok,false);
+ q('heartbeat',{ready:true});const id=q('submit',{job:{title:'Test'}}).job.id;
+ const claim=q('claim',{ready:true}).job;assert.equal(claim.previewRequired,true);
+ const data={id,lease:claim.lease};
+ assert.equal(q('finish',{...data,audio:'AgM='}).ok,false,'no complete status without preview');
+ assert.equal(q('finish_preview',{...data,audio:'AQ=='}).ok,true);
+ assert.equal(q('finish',{...data,audio:'AgM='}).ok,true);
+ assert.equal(q('status').jobs[0].locked,true);
+ assert.equal(q('audio',{id}).audio,'AQ==');
+ assert.equal(q('audio',{id,full:true}).code,'credits');
+ assert.equal(q('unlock',{id}).code,'credits');
+ payments.appendRow(['payref',owner,'BR','order','capture','PAID',now,now]);
+ assert.equal(b().credits,2);
+ assert.equal(q('unlock',{id,session:session2}).ok,false);
+ assert.equal(q('audio',{id,session:session2}).ok,false);
+ assert.equal(q('unlock',{id}).ok,true);assert.equal(q('unlock',{id}).ok,true);
+ assert.equal(unlocks.rows.length,2);assert.equal(b().credits,1);
+ assert.equal(q('audio',{id,full:true}).audio,'AgM=');
+ payments.rows[1][5]='REVOKED';assert.equal(b().credits,0);
+ assert.equal(q('audio',{id,full:true}).code,'credits');assert.equal(q('audio',{id}).audio,'AQ==');
+});

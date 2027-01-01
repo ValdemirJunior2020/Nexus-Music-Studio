@@ -22,6 +22,7 @@ function billingAction_(db,users,sessions,d){
   const u=s&&rows(users).find(r=>r[0]===s[1]&&r[7]==="ACTIVE");
   if(!u)return {ok:false};
   const owner=u[0],mine=all.filter(r=>r[1]===owner);
+  if(d.action==="billing_balance"&&typeof paywallState_==="function"){const state=paywallState_(db);if(state)return {ok:true,credits:state.credits(owner)};}
   if(d.action==="billing_balance")return {ok:true,credits:mine.filter(r=>r[5]==="PAID").reduce((n,r)=>n+(r[2]==="US"?3:2),0)};
   if(d.action==="billing_reserve"){
     if(!["US","BR"].includes(d.region)||typeof d.ref!=="string"||!/^[a-f0-9-]{36}$/.test(d.ref)||all.some(r=>r[0]===d.ref)||mine.filter(r=>Number(r[6])>now-3600000).length>=5||all.length>=5000)return {ok:false};

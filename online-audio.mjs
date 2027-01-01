@@ -64,3 +64,23 @@ export async function fitOnlineMp3(source,{ffmpeg=process.env.FFMPEG_PATH||'ffmp
   throw Error('Audio is too long for the 3 MiB online beta at 64 kbps. Original was kept locally.');
  }finally{await rm(folder,{recursive:true,force:true});}
 }
+
+// Encode a separate preview; NEVER send the full MP3 as a preview.
+// Short songs expose at most half so there is still something to unlock.
+export async function makePreviewMp3(source,{ffmpeg=process.env.FFMPEG_PATH||'ffmpeg'}={}){
+ if(!Buffer.isBuffer(source)||!source.length||source.length>MAX_SOURCE_AUDIO)throw Error('Invalid preview source');
+ const dir=await mkdtemp(path.join(tmpdir(),'nexus-preview-')),input=path.join(dir,'source.mp3'),output=path.join(dir,'preview.mp3');
+ try{
+  await writeFile(input,source);
+  const duration=await decodedAudioSeconds(input,ffmpeg),seconds=Math.min(59.7,duration<=60?duration/2:duration-.5);
+  if(seconds<1)throw Error('Song too short for preview');
+  for(const encoder of await getMp3Encoders(ffmpeg)){
+   try{
+    await run(ffmpeg,['-hide_banner','-loglevel','error','-nostdin','-y','-i',input,'-map','0:a:0','-map_metadata','-1','-t',seconds.toFixed(3),'-c:a',encoder,'-b:a','96k','-ar','44100','-ac','2',output],{timeout:120000,windowsHide:true,maxBuffer:128*1024});
+    const measured=await decodedAudioSeconds(output,ffmpeg),data=await readFile(output);
+    if(measured<=60&&measured<duration&&Math.abs(measured-seconds)<.3&&data.length>0&&data.length<=1024*1024)return {audio:data,seconds:measured};
+   }catch{}
+  }
+  throw Error('Unable to produce verified 60-second preview');
+ }finally{await rm(dir,{recursive:true,force:true});}
+}

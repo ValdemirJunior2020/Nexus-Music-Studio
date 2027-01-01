@@ -1,8 +1,9 @@
 import {pathToFileURL} from 'node:url';
 import {mkdir,writeFile,unlink} from 'node:fs/promises';
-import {MAX_SOURCE_AUDIO,fitOnlineMp3} from './online-audio.mjs';
+import {MAX_SOURCE_AUDIO,fitOnlineMp3,makePreviewMp3} from './online-audio.mjs';
 import {reserveEngine,lockPath} from './engine-lock.mjs';
-const site='https://nexus-music-studio.netlify.app';
+const site=process.env.NEXUS_SANDBOX_WORKER_SITE||'https://nexus-music-studio.netlify.app';
+const sandbox=!!process.env.NEXUS_SANDBOX_WORKER_SITE;
 const ace='http://127.0.0.1:'+(process.env.ACE_PORT||23765);
 const key=process.env.NEXUS_WORKER_KEY||'';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -15,6 +16,7 @@ async function ready(){try{const [id,info,studio]=await Promise.all([local('/api
 async function jobRun(job){
  let safeToRelease=false;
  try{
+  if(sandbox!==!!job.previewRequired){safeToRelease=true;throw Error('Worker and job mode mismatch');}
   console.log('Produzindo pedido',job.id);const session=await local('/api/sessions',options(job.spec));
   if(!/^[a-zA-Z0-9_-]+$/.test(session.id||''))throw Error('Invalid session');
   console.log('Sessão ACE:',session.id);
@@ -34,6 +36,12 @@ async function jobRun(job){
   const source=Buffer.concat(chunks),folder=new URL('./private/online-audio/',import.meta.url),backup=new URL(job.id+'.mp3',folder);
   await mkdir(folder,{recursive:true});await writeFile(backup,source,{flag:'wx'});
   console.log('Áudio original:',(size/1048576).toFixed(2),'MiB. Preparando envio.');
+  if(job.previewRequired){
+   if(!sandbox)throw Error('Preview jobs require an isolated sandbox worker');
+   const preview=await makePreviewMp3(source);
+   const v=await cloud('finish_preview',{id:job.id,lease:job.lease,audio:preview.audio.toString('base64')});
+   if(!v.ok)throw Error('Preview upload failed');
+  }else if(sandbox)throw Error('Sandbox must require preview');
   const fitted=await fitOnlineMp3(source);
   console.log('MP3 para envio:',(fitted.audio.length/1048576).toFixed(2),'MiB',fitted.bitrate?fitted.bitrate+' kbps ('+fitted.encoder+')':'original');
   const payload={id:job.id,lease:job.lease,audio:fitted.audio.toString('base64')};
@@ -43,6 +51,7 @@ async function jobRun(job){
  return safeToRelease;
 }
 async function main(){
+ if(sandbox&&(!/^https:\/\/[a-z0-9-]+\.netlify\.app$/.test(site)||site==='https://nexus-music-studio.netlify.app'))throw Error('Use only a separate sandbox site.');
  if(key.length<48)throw Error('Configure NEXUS_WORKER_KEY em .env.worker.');
  console.log('Nexus Online Worker — conexão HTTPS de saída. Ctrl+C para parar.');
  while(true){
