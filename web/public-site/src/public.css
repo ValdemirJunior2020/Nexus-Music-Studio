@@ -48,3 +48,15 @@
 .production-timers .estimate-pending{font-size:18px;letter-spacing:0;line-height:1.5}
 @media(max-width:760px){.online-studio .production-state.production-active{flex-direction:column;align-items:stretch;gap:15px;padding:16px}.online-production-art{width:min(100%,320px);align-self:center}.production-timers{gap:12px 18px}.production-timers b{font-size:24px}}
 .online-studio .song-actions a{display:inline-flex;gap:4px;align-items:center;font-size:12px}
+/* Clear, actionable result and library controls; playback is never started on completion alone. */
+.online-studio .production-state.production-ready{background:#e8f7ef;border-color:#7eba9b;flex-wrap:wrap;gap:14px}
+.online-studio .production-ready .ready-icon{background:#cbeedc;color:#136749}
+.online-studio .ready-song-info strong{font-size:20px;color:#135638;font-weight:800}
+.online-studio .ready-song-info p{font-size:14px;color:#315b47;overflow-wrap:anywhere}
+.ready-song-actions,.online-studio .ready-library-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.online-studio .song-play-action,.online-studio .song-download-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:39px;padding:9px 13px;border-radius:8px;font-size:14px;line-height:1.2;font-weight:750;text-decoration:none;white-space:nowrap}
+.online-studio .song-play-action{background:#08757e;border:1px solid #08757e;color:white}.online-studio .song-play-action:hover:not(:disabled){background:#075e66}
+.online-studio .song-download-action{background:#fff;border:1px solid #94b5a5;color:#205940}.online-studio .song-download-action:hover{background:#e1f3e8}
+.online-studio .ready-library-actions .song-play-action,.online-studio .ready-library-actions .song-download-action{min-height:34px;padding:6px 9px;font-size:12px}
+.online-studio .transport-play-label{font-size:12px;color:#d4f8f5;font-weight:700;align-self:center}
+@media(max-width:760px){.ready-song-actions{width:100%}.ready-song-actions>*{flex:1}.online-studio .ready-song-info{min-width:calc(100% - 60px)}}
