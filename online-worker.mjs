@@ -35,7 +35,7 @@ async function jobRun(job){
   await mkdir(folder,{recursive:true});await writeFile(backup,source,{flag:'wx'});
   console.log('Áudio original:',(size/1048576).toFixed(2),'MiB. Preparando envio.');
   const fitted=await fitOnlineMp3(source);
-  console.log('MP3 para envio:',(fitted.audio.length/1048576).toFixed(2),'MiB',fitted.bitrate?fitted.bitrate+' kbps':'original');
+  console.log('MP3 para envio:',(fitted.audio.length/1048576).toFixed(2),'MiB',fitted.bitrate?fitted.bitrate+' kbps ('+fitted.encoder+')':'original');
   const payload={id:job.id,lease:job.lease,audio:fitted.audio.toString('base64')};
   let delivered=false;for(let i=0;i<3;i++){try{const v=await cloud('finish',payload);if(v.ok){delivered=true;break;}}catch{}await sleep(5000);}
   if(!delivered)throw Error('Upload unsuccessful; original saved in private/online-audio');await unlink(backup).catch(()=>{});console.log('Pedido concluído',job.id);
