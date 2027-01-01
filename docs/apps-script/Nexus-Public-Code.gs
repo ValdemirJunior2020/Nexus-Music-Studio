@@ -37,6 +37,7 @@ function doPost(e) {
     if (!users || !sessions) return output({ok:false});
     if (typeof d.action==="string" && d.action.startsWith("queue_")) return output(queueAction_(db, users, sessions, d));
     if(e.postData.contents.length>8192)return output({ok:false});
+    if (typeof d.action==="string" && d.action.startsWith("billing_")) return output(billingAction_(db, users, sessions, d));
     const rows = () => users.getLastRow()<2?[]:users.getRange(2,1,users.getLastRow()-1,9).getValues();
     const find = (field,value) => { const all=rows(), i=all.findIndex(r=>String(r[field])===value); return i<0?null:{row:i+2,data:all[i]}; };
     const hex = s => typeof s==="string" && /^[a-f0-9]{64}$/.test(s);

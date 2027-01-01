@@ -1,0 +1,12 @@
+# PayPal — protótipo isolado (Sandbox)
+
+Não altere o site atual. Preços escolhidos pelo proprietário: EUA US$ 9,99 / 3 créditos, Brasil R$ 3,99 / 2 créditos. Sem assinatura. Nenhum dinheiro real e nenhum acesso à fila/GPU por créditos de teste.
+
+## Configuração de teste (não fazer no site público)
+1. Criar outro site Netlify e outra planilha privada, com contas de teste. Criar outro projeto Apps Script contendo Nexus-Public-Code.gs, Nexus-Production.gs e Nexus-Billing-Sandbox.gs. Substituir apenas o ID da planilha de teste; executar setup e setupBillingSandbox. Publicar como web app. Não executar na planilha de produção.
+2. Configurar nesse site de teste NEXUS_PUBLIC_AUTH_ENABLED=true, NEXUS_PUBLIC_APPS_SCRIPT_URL e NEXUS_PUBLIC_GATEWAY_SECRET do projeto de teste. Manter NEXUS_PUBLIC_GENERATION_ENABLED=false e não configurar a chave do worker. Usar as credenciais Sandbox de https://developer.paypal.com/dashboard/applications/sandbox (nunca credenciais Live).
+3. Configurar PAYPAL_SANDBOX_CLIENT_ID, PAYPAL_SANDBOX_CLIENT_SECRET, NEXUS_PAYPAL_RETURN_ORIGIN (URL HTTPS exata do novo site .netlify.app), NEXUS_PAYPAL_SANDBOX_ENABLED=true. Cadastrar webhook Sandbox em /billing/webhook com PAYMENT.CAPTURE.REFUNDED e PAYMENT.CAPTURE.REVERSED; configurar PAYPAL_SANDBOX_WEBHOOK_ID. Dados sensíveis apenas no escopo Functions.
+4. Fazer login com conta de teste; acessar /creditos. Comprar com conta PayPal Sandbox compatível com a região selecionada; confirmar após retorno. Testar cancelamento, duplicidade, região incorreta e estorno. Créditos são apenas um saldo demonstrativo. Estornos (incluindo parciais) revogam todo o pacote para revisão.
+5. Antes de qualquer lançamento, confirmar países/moedas aceitos pela conta recebedora, preços, regras de consumo/reembolso, reconciliação de pagamentos pendentes, testes reais Sandbox e capacidade de GPU. Implementar débito atômico junto à fila e reembolso de crédito quando a geração falhar. Não trocar simplesmente o endpoint por Live.
+
+A API não aceita o site público conhecido como origem, e usa somente api-m.sandbox.paypal.com. Uma compra é vinculada à sessão, usuário, referência, país da conta PayPal, valor e moeda; o saldo é calculado apenas de capturas completas, verificadas pelo servidor. O webhook é verificado por PayPal. Se o país não estiver presente, não captura. Se a captura estiver pendente, o usuário pode tentar confirmar novamente pela URL de retorno; não há confirmação automática em background.

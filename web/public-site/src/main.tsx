@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {AudioWaveform, ArrowRight, BookOpen, Download, Music2, FileText} from 'lucide-react';
 import {AccountPage,accountView} from '../../src/account';
 import {OnlineStudio} from './studio';
+import {BillingPage} from './billing';
 import {authRequest,type User} from '../../src/auth';
 import '../../src/style.css';
 import '../../src/pearl.css';
@@ -21,4 +22,4 @@ function App(){
     </main><footer className="public-footer"><Brand/><span>Beta online · Sem geração de áudio nesta versão</span></footer></div>;
 }
 const view=accountView();
-createRoot(document.getElementById('root')!).render(view?<AccountPage initialView={view} publicMode/>:location.pathname.replace(/\/$/,'')==='/criar'?<OnlineStudio/>:<App/>);
+createRoot(document.getElementById('root')!).render(view?<AccountPage initialView={view} publicMode/>:location.pathname.replace(/\/$/,'')==='/criar'?<OnlineStudio/>:location.pathname.replace(/\/$/,'')==='/creditos'?<BillingPage/>:<App/>);
