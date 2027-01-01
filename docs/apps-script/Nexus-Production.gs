@@ -1,5 +1,5 @@
 // Add to the existing online auth project, not the local project. Run setupProduction once.
-const PRODUCTION={SHEET:'Nexus_Online_Jobs',MAX_DAILY:3,MAX_TOTAL:90,MAX_AUDIO:3*1024*1024};
+const PRODUCTION={SHEET:'Nexus_Jobs_Sandbox',MAX_DAILY:3,MAX_TOTAL:90,MAX_AUDIO:3*1024*1024};
 function setupProduction(){
  const lock=LockService.getScriptLock();lock.waitLock(10000);
  try{
@@ -7,7 +7,7 @@ function setupProduction(){
   ensureSheet(db,PRODUCTION.SHEET,['ID','Owner','Created','Started','Finished','Status','Spec','Lease','File']);
   const p=PropertiesService.getScriptProperties();
   if(!p.getProperty('NEXUS_AUDIO_FOLDER')){
-   const f=DriveApp.createFolder('Nexus Online Audio - private');f.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);p.setProperty('NEXUS_AUDIO_FOLDER',f.getId());
+   const f=DriveApp.createFolder('Nexus Sandbox Audio - private');f.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);p.setProperty('NEXUS_AUDIO_FOLDER',f.getId());
   }
   Logger.log('Online production storage ready. Keep the folder and spreadsheet private.');
  }finally{lock.releaseLock();}

@@ -9,6 +9,11 @@ const failure=(error,status)=>json({error},status);
 const options={N:32768,r:8,p:3,maxmem:64*1024*1024};
 async function passwordHash(password,salt){return (await derive(password,salt,32,options)).toString('hex');}
 const validEmail=x=>typeof x==='string'&&x.length<=254&&/^[a-z0-9][a-z0-9._+%-]*@[a-z0-9.-]+\.[a-z]{2,}$/i.test(x);
+export function normalizePhone(value){
+  if(typeof value!=='string'||value.length>32||!/^\+[0-9 ()-]+$/.test(value.trim()))return null;
+  const phone=value.trim().replace(/[ ()-]/g,'');
+  return /^\+[1-9][0-9]{7,14}$/.test(phone)?phone:null;
+}
 function tokenCookie(token,age=ttl){return COOKIE+'='+token+'; Path=/; Max-Age='+age+'; HttpOnly; Secure; SameSite=Lax';}
 function getToken(req){return (req.headers.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'';}
 function env(key){return globalThis.Netlify?.env?.get(key)||process.env[key]||'';}
@@ -52,10 +57,11 @@ export default async function handler(req,context={}){
     if(!permit.ok)return failure('Muitas tentativas. Aguarde alguns minutos.',429);
     let result;
     if(route==='signup'){
-      const name=typeof b.name==='string'?b.name.trim():'';
+      const name=typeof b.name==='string'?b.name.trim():'',phone=normalizePhone(b.phone);
+      if(!phone)return failure('Informe o telefone com código do país, por exemplo +55 ou +1.',400);
       if(!name||name.length>180||/[\x00-\x1f]/.test(name)||b.accepted!==true)return failure('Informe o nome e aceite o cadastro.',400);
       const salt=randomBytes(32).toString('hex'),hash=await passwordHash(password,salt);
-      result=await call(conf,'register',{name,email,salt,hash,session:sessionHash});
+      result=await call(conf,'register',{name,email,phone,salt,hash,session:sessionHash});
       if(!result.ok)return failure('Não foi possível criar a conta com esses dados.',409);
     }else{
       const u=permit.user;
